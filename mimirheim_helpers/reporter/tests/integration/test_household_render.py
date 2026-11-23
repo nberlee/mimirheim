@@ -368,9 +368,8 @@ def _naive_dishwasher_kw(fixture_inp: dict, fixture_out: dict) -> list[float]:
 
 def _naive_per_step(fixture_inp: dict, fixture_out: dict, flexible: list[float]) -> list[float]:
     """The solver's naive baseline per step: base load plus ``flexible`` minus
-    PV, at the import or export price. The fixture predates per-array
-    forecasts: it has two arrays and only the summed series, which the solver
-    then used as it stood."""
+    PV, at the import or export price. The summed pv_forecast equals the
+    per-array series of the fixture's two arrays."""
     per_step = []
     for t, s in enumerate(fixture_out["schedule"]):
         net = fixture_inp["base_load_forecast"][t] + flexible[t] - fixture_inp["pv_forecast"][t]
@@ -402,8 +401,14 @@ def test_days_add_up_to_the_solvers_money(fixture_inp: dict, fixture_out: dict) 
 
 def test_day_baseline_follows_the_solver_step_by_step(fixture_inp: dict, fixture_out: dict) -> None:
     """Each day's baseline is the solver's own per step: base load plus the
-    naive dishwasher minus PV, at the import or export price."""
-    assert len(fixture_inp["config"]["pv_arrays"]) == 2 and "pv_forecasts" not in fixture_inp
+    naive dishwasher minus PV, at the import or export price.
+
+    The fixture has two arrays with per-array forecasts, each peaking below
+    its array's highest register and max_power_kw, so clipping changes
+    nothing and the baseline equals the summed series step by step.
+    """
+    inp_arrays = fixture_inp["config"]["pv_arrays"]
+    assert len(inp_arrays) == 2 and set(fixture_inp["pv_forecasts"]) == set(inp_arrays)
     per_step = _naive_per_step(
         fixture_inp, fixture_out, _naive_dishwasher_kw(fixture_inp, fixture_out)
     )
