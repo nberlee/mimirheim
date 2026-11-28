@@ -85,6 +85,18 @@ baseload-weather-postgres = [
 baseload-weather-mysql = [
     "pymysql>=1.2.4",
 ]
+hot-water-draw = [
+    "sqlalchemy>=2.1.8",
+    # zoneinfo needs a time zone database; the container base image ships one,
+    # other installs (notably Windows) may not.
+    "tzdata>=2024.1",
+]
+hot-water-draw-postgres = [
+    "psycopg2-binary>=2.9.13",
+]
+hot-water-draw-mysql = [
+    "pymysql>=1.2.4",
+]
 reporter = [
     "plotly>=7.1.0",
 ]
@@ -106,6 +118,7 @@ helpers = [
     "mimirheim[baseload-ha]",
     "mimirheim[baseload-ha-db]",
     "mimirheim[baseload-weather]",
+    "mimirheim[hot-water-draw]",
     "mimirheim[reporter]",
     "mimirheim[config-editor]",
 ]
@@ -129,6 +142,7 @@ packages = [
     "mimirheim_helpers/baseload/homeassistant_db/baseload_ha_db",
     "mimirheim_helpers/baseload/static/baseload_static",
     "mimirheim_helpers/baseload/weather_regression/baseload_weather",
+    "mimirheim_helpers/hot_water/homeassistant_db/hot_water_draw",
     "mimirheim_helpers/reporter/reporter",
     "mimirheim_helpers/config_editor/config_editor",
 ]
@@ -205,6 +219,7 @@ testpaths = [
     "mimirheim_helpers/baseload/homeassistant_db/tests",
     "mimirheim_helpers/baseload/static/tests",
     "mimirheim_helpers/baseload/weather_regression/tests",
+    "mimirheim_helpers/hot_water/homeassistant_db/tests",
     "mimirheim_helpers/reporter/tests",
     "mimirheim_helpers/config_editor/tests",
     "mimirheim_shared/tests",

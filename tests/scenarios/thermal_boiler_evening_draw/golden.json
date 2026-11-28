@@ -1,0 +1,1007 @@
+{
+  "strategy": "minimize_cost",
+  "strategy_degraded": false,
+  "solve_time_utc": "2026-01-15T14:00:00Z",
+  "objective_value": 4.062249790821705,
+  "solve_status": "optimal",
+  "dispatch_suppressed": false,
+  "naive_cost_eur": 1.11,
+  "optimised_cost_eur": 1.451125,
+  "soc_credit_eur": 0.0,
+  "schedule": [
+    {
+      "t": 0,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 45.93311036789298,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 1,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 45.866380529460365,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 2,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 45.799810102968586,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 3,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 48.7195429980881,
+          "active_source": "heater"
+        }
+      }
+    },
+    {
+      "t": 4,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 48.64615660774389,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 5,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 48.5729455312801,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 6,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.486053640378806,
+          "active_source": "heater"
+        }
+      }
+    },
+    {
+      "t": 7,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.40605829006734,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 8,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.326254041882756,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 9,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.24664043929823,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 10,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.16721702687755,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 11,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.087983350272495,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 12,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 51.00893895622024,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 13,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.93008339254079,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 14,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.85141620813434,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 15,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.77293695297874,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 16,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.694645178126905,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 17,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.616540435704245,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 18,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.5386222789061,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 19,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 50.46089026199519,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 20,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 45.60551307551168,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 21,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 40.76173497451906,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 22,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 40.70735911457037,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 23,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 43.63925744444479,
+          "active_source": "heater"
+        }
+      }
+    },
+    {
+      "t": 24,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 43.57800742666064,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 25,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 46.50304802048132,
+          "active_source": "heater"
+        }
+      }
+    },
+    {
+      "t": 26,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 49.42110093968705,
+          "active_source": "heater"
+        }
+      }
+    },
+    {
+      "t": 27,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 49.34603858674944,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 28,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 52.25729984191726,
+          "active_source": "heater"
+        }
+      }
+    },
+    {
+      "t": 29,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 52.175462049652765,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 30,
+      "grid_import_kw": 0.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": 0.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 52.09381976095317,
+          "active_source": "off"
+        }
+      }
+    },
+    {
+      "t": 31,
+      "grid_import_kw": 1.4,
+      "grid_export_kw": 0.0,
+      "devices": {
+        "base_load": {
+          "kw": -0.4,
+          "type": "static_load",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": null,
+          "active_source": null
+        },
+        "dhw": {
+          "kw": -1.0,
+          "type": "thermal_boiler",
+          "power_limit_kw": null,
+          "zero_exchange_active": null,
+          "on_off_active": null,
+          "loadbalance_active": null,
+          "pv_is_curtailed": null,
+          "soc_kwh": null,
+          "planned_temp_c": 54.99851679926909,
+          "active_source": "heater"
+        }
+      }
+    }
+  ],
+  "deferrable_recommended_starts": {},
+  "battery_care": {}
+}

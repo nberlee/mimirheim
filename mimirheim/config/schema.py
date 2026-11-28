@@ -2531,6 +2531,9 @@ class ThermalBoilerInputsConfig(BaseModel):
         topic_current_run_minutes: Optional MQTT topic publishing how many
             minutes the compressor has been running (0 when off). Only used
             with a compressor; never required for a solve.
+        topic_draw_forecast: MQTT topic publishing the hot water draw forecast
+            as ``[{ts, kw}]`` (kW thermal, average over the interval starting
+            at ``ts``). Used and required only with ``use_draw_forecast``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -2547,6 +2550,14 @@ class ThermalBoilerInputsConfig(BaseModel):
         description=(
             "MQTT topic publishing how long the compressor has been running, in minutes, retained. "
             "Defaults to '{mqtt.topic_prefix}/input/thermal_boiler/{name}/current_run_minutes' when a compressor is configured."
+        ),
+    )
+
+    topic_draw_forecast: str | None = Field(
+        default=None,
+        description=(
+            "MQTT topic publishing the hot water draw forecast [{ts, kw}] in kW thermal, retained. "
+            "Defaults to '{mqtt.topic_prefix}/input/thermal_boiler/{name}/draw_forecast' when use_draw_forecast is set."
         ),
     )
 
@@ -2669,6 +2680,12 @@ class ElementConfig(BaseModel):
 
     power_kw: float = Field(gt=0, allow_inf_nan=False, description="Rated power in kW.")
     max_temp_c: float = Field(allow_inf_nan=False, description="Highest tank temperature the element may heat to, °C.")
+# Tank-to-room temperature difference at which the ErP / EN 12897 standing
+# loss "S" of a hot water tank is measured, in K.
+_STANDBY_LOSS_REFERENCE_DELTA_K: float = 45.0
+# Heat capacity of water in kWh per litre per kelvin, and mimirheim's step length in hours.
+_WATER_KWH_PER_LITRE_K: float = 4.186 / 3600.0
+_STEP_HOURS: float = 0.25
 
 
 class ThermalBoilerConfig(BaseModel):
@@ -2694,9 +2711,21 @@ class ThermalBoilerConfig(BaseModel):
         min_temp_c: Minimum allowable water temperature in degrees Celsius. The
             solver heats the tank to avoid falling below this level. For legionella
             prevention, 45°C is the recommended lower bound.
-        cooling_rate_k_per_hour: Rate at which the tank temperature falls in
-            K/hour when the heater is off. Combines standby heat loss through tank
-            insulation and expected hot water draws from the household.
+        cooling_rate_k_per_hour: Legacy loss mode. Rate at which the tank
+            temperature falls in K/hour when the heater is off. Combines standby
+            heat loss through tank insulation and expected hot water draws from
+            the household. Exclusive with the standby loss mode.
+        standby_loss_w: Standby loss mode. The tank's standing loss in W as
+            given on its datasheet or energy label (ErP / EN 12897 value "S",
+            measured at a 45 K difference between tank and room). Exactly one
+            of this and ``standby_loss_kw_per_k`` is required in this mode.
+        standby_loss_kw_per_k: Standby loss mode. Heat loss in kW per kelvin
+            of tank-to-room temperature difference.
+        ambient_temp_c: Standby loss mode. Temperature of the room around the
+            tank in °C.
+        use_draw_forecast: Standby loss mode only. When True, mimirheim reads a
+            timestamped hot water draw forecast and subtracts the forecast draw
+            per step instead of folding draws into a constant cooling rate.
         min_run_steps: Minimum number of consecutive 15-minute steps the heater
             must remain on once started. Use 0 or 1 for resistive elements (free
             cycling). Use 4 (one hour) for heat pump compressors to avoid
@@ -2736,9 +2765,34 @@ class ThermalBoilerConfig(BaseModel):
     min_temp_c: float = Field(
         default=40.0, allow_inf_nan=False, description="Minimum allowable water temperature in °C.",
     )
-    cooling_rate_k_per_hour: float = Field(
+    cooling_rate_k_per_hour: float | None = Field(
+        default=None,
         ge=0,
-        description="Tank temperature decay rate in K/hour when the heater is off.",
+        description=(
+            "Tank temperature decay rate in K/hour when the heater is off (legacy loss mode). "
+            "Exclusive with the standby loss fields."
+        ),
+    )
+    standby_loss_w: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="Standing loss in W from the datasheet or energy label (ErP 'S', at a 45 K tank-to-room difference).",
+    )
+    standby_loss_kw_per_k: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="Heat loss in kW per K of tank-to-room difference. Alternative to standby_loss_w.",
+    )
+    ambient_temp_c: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description="Temperature of the room around the tank in °C (standby loss mode).",
+    )
+    use_draw_forecast: bool = Field(
+        default=False,
+        description="Subtract a timestamped hot water draw forecast per step (standby loss mode only).",
     )
     min_run_steps: int = Field(
         ge=0,
@@ -2839,6 +2893,69 @@ class ThermalBoilerConfig(BaseModel):
                         "compressor electric power must stay positive; it is "
                         f"{kw:.3f} kW at tank {tank} °C and source {source} °C."
                     )
+
+    def standby_loss_kw_per_k_value(self) -> float | None:
+        """Heat loss in kW per K of tank-to-room difference, or None in legacy mode.
+
+        ``standby_loss_w`` is a datasheet value measured at a 45 K difference,
+        so it converts as ``W / 45 / 1000``.
+        """
+        if self.standby_loss_kw_per_k is not None:
+            return self.standby_loss_kw_per_k
+        if self.standby_loss_w is not None:
+            return self.standby_loss_w / _STANDBY_LOSS_REFERENCE_DELTA_K / 1000.0
+        return None
+
+    @model_validator(mode="after")
+    def _validate_loss_mode(self) -> "ThermalBoilerConfig":
+        """Require exactly one loss mode: legacy cooling rate, or standby loss.
+
+        Standby mode needs exactly one of ``standby_loss_w`` and
+        ``standby_loss_kw_per_k`` plus ``ambient_temp_c``. The draw forecast
+        is only meaningful with standby loss, because the legacy cooling rate
+        already includes typical draws.
+        """
+        standby_fields = [f for f in ("standby_loss_w", "standby_loss_kw_per_k") if getattr(self, f) is not None]
+        standby_mode = bool(standby_fields) or self.ambient_temp_c is not None
+        if self.cooling_rate_k_per_hour is not None and standby_mode:
+            raise ValueError(
+                "Choose one loss mode: cooling_rate_k_per_hour, or standby loss "
+                "(standby_loss_w or standby_loss_kw_per_k with ambient_temp_c)."
+            )
+        if self.cooling_rate_k_per_hour is None and not standby_mode:
+            raise ValueError(
+                "A loss mode is required: cooling_rate_k_per_hour, or standby loss "
+                "(standby_loss_w or standby_loss_kw_per_k with ambient_temp_c)."
+            )
+        if standby_mode:
+            if len(standby_fields) != 1:
+                raise ValueError("Standby loss mode needs exactly one of standby_loss_w and standby_loss_kw_per_k.")
+            if self.ambient_temp_c is None:
+                raise ValueError("Standby loss mode needs ambient_temp_c.")
+        if self.use_draw_forecast and not standby_mode:
+            raise ValueError(
+                "use_draw_forecast requires the standby loss mode; cooling_rate_k_per_hour already includes draws."
+            )
+        loss = self.standby_loss_kw_per_k_value()
+        if loss is not None:
+            # The exact standby step must not overshoot the room: L * dt <= cap
+            # at mimirheim's 15-minute step.
+            cap = self.volume_liters * _WATER_KWH_PER_LITRE_K
+            if loss * _STEP_HOURS > cap:
+                raise ValueError(
+                    f"standby loss {loss:.4f} kW/K is too large for a {self.volume_liters} L tank "
+                    "(the tank would lose more than its heat capacity per kelvin in one step)."
+                )
+            if self.compressor is not None and self.ambient_temp_c is not None:
+                # A hot water tank stands in a colder room; with a compressor
+                # the model relies on it (the tank stays at or above
+                # min_temp_c - 5, so the standby term only cools).
+                if self.ambient_temp_c > self.tank_min_temp_bound_c():
+                    raise ValueError(
+                        f"ambient_temp_c ({self.ambient_temp_c}) must be at or below min_temp_c - 5 "
+                        f"({self.tank_min_temp_bound_c()}) for a tank with a compressor and standby loss."
+                    )
+        return self
 
     @model_validator(mode="after")
     def _validate_temp_range(self) -> "ThermalBoilerConfig":
@@ -3319,6 +3436,8 @@ class MimirheimConfig(BaseModel):
                 if cfg.inputs.topic_current_run_minutes is None:
                     cfg.inputs.topic_current_run_minutes = _topics.thermal_boiler_current_run_minutes_topic(p, name)
 
+            if cfg.inputs is not None and cfg.use_draw_forecast and cfg.inputs.topic_draw_forecast is None:
+                cfg.inputs.topic_draw_forecast = _topics.thermal_boiler_draw_forecast_topic(p, name)
 
         for name, cfg in self.space_heating_hps.items():
             if cfg.inputs is not None:

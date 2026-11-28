@@ -41,6 +41,7 @@ _CASES = [
     ("baseload-ha-db.yaml", "baseload_ha_db.config", "BaseloadConfig"),
     ("baseload-static.yaml", "baseload_static.config", "BaseloadConfig"),
     ("baseload-weather.yaml", "baseload_weather.config", "WeatherBaseloadConfig"),
+    ("hot-water-draw.yaml", "hot_water_draw.config", "HotWaterDrawConfig"),
     ("reporter.yaml", "reporter.config", "ReporterConfig"),
     ("scheduler.yaml", "scheduler.config", "SchedulerConfig"),
     ("config-editor.yaml", "config_editor.config", "ConfigEditorConfig"),

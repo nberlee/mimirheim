@@ -185,12 +185,21 @@ A hybrid inverter combines battery storage with a directly coupled PV input. The
 
 ### Thermal boiler
 
-A hot-water tank whose temperature is tracked as a decision variable across the horizon, subject to a minimum tank temperature (to satisfy DHW demand). It is heated in one of two ways:
+A hot-water tank whose temperature is tracked as a decision variable across the horizon, subject to a minimum tank temperature (to satisfy DHW demand). Two independent choices configure it.
+
+How it is heated:
 
 - **Legacy heater** (`elec_power_kw`, optional `cop`): one on/off heater with a fixed electric power. The tank stays at or below `setpoint_c`.
 - **Heat sources** (`compressor` and/or `element`): a heat pump compressor with a fixed heat output whose electric power rises with the tank temperature (and optionally shifts with the heat source temperature), and a resistive element that can run at any power up to its rating. The two never run in the same step. Each heats only while the tank stays at or below the lower of its own `max_temp_c` and `setpoint_c` within the step; a tank that is already hotter cools passively.
 
 The binary on/off variable of the heater or compressor carries a minimum run-time constraint to avoid short cycling. With a compressor, `current_run_minutes` carries a run that started before the solve across the start of the horizon.
+
+How it loses heat:
+
+- **Cooling rate** (`cooling_rate_k_per_hour`): a constant temperature drop per hour that lumps standby loss and typical draws together. The tank must stay at or above `min_temp_c`.
+- **Standby loss** (`standby_loss_w` from the tank's datasheet or energy label, or `standby_loss_kw_per_k`, together with `ambient_temp_c`): the loss is proportional to the tank's temperature above the room. With `use_draw_forecast`, a timestamped hot water draw forecast is subtracted per step, so the tank is heated ahead of expected draws. In this mode the floor `min_temp_c` is soft but prioritised: before anything else, mimirheim minimises the total time-weighted dip below the floor and holds the best result found (plus a 0.001 K·h tolerance) as a hard limit for the rest of the solve. A forecast draw the heater cannot cover therefore no longer makes the whole solve infeasible. When that first step finds zero dip, the later optimisation keeps it within the tolerance; a first step stopped by its time limit may keep an avoidable dip. If that first step finds no solution in its time, the remaining time keeps minimising the dip and the result is marked `strategy_degraded` (see [Objectives and Strategy](#4-objectives-and-strategy)). One exception: a tank with a compressor and standby loss may dip at most 5 K below the floor (the range in which its electric power is validated), so a draw beyond that despite full heating makes the solve infeasible; such a tank also needs `ambient_temp_c` at least 5 K below `min_temp_c`. A start measured colder than 5 K below the floor is planned as if the tank were at that limit; the next solve uses the new measurement.
+
+The `hot_water_draw` helper estimates the draw forecast from the Home Assistant recorder.
 
 ### Space heating heat pump
 
@@ -213,7 +222,7 @@ If `building_thermal` is configured, indoor temperature tracking follows the sam
 
 The active optimisation strategy is read from the MQTT topic `{prefix}/input/strategy`. Publish a retained value to change strategy without restarting mimirheim. The default when the topic has not been received is `minimize_cost`.
 
-`strategy_degraded` appears on the `schedule`, `current` and `last_solve` topics — beside `strategy` on the first two, and on its own in the last-solve summary, which does not carry the strategy name. It is set when the requested strategy could not be carried out and a weaker one produced the schedule, which only `minimize_consumption` can do: its first phase establishes the minimum import volume that the second phase is then held to, and that phase can either find no solution at all (no volume is locked and the second phase solves for cost alone) or return a time-limited incumbent (locked, but an achievable volume rather than a proven minimum). Either way `strategy` still names what was asked for, so this flag is the only thing that distinguishes the result from a genuine one. An error `last_solve` payload carries no strategy information and omits it.
+`strategy_degraded` appears on the `schedule`, `current` and `last_solve` topics — beside `strategy` on the first two, and on its own in the last-solve summary, which does not carry the strategy name. It is set when the requested strategy could not be carried out and a weaker one produced the schedule. That happens in two cases. First, `minimize_consumption`: its first phase establishes the minimum import volume that the second phase is then held to, and that phase can either find no solution at all (no volume is locked and the second phase solves for cost alone) or return a time-limited incumbent (locked, but an achievable volume rather than a proven minimum). Second, any strategy with a standby-loss thermal boiler: when the pre-solve that minimises the tank floor shortfall finds no solution within its time, the rest of the budget keeps minimising shortfall only, and the schedule has no cost or import-volume optimisation. In both cases `strategy` still names what was asked for, so this flag is the only thing that distinguishes the result from a genuine one. The flag is informational: the schedule is published and dispatched as usual, and the minimum dispatch gain threshold does not suppress a degraded schedule. An error `last_solve` payload carries no strategy information and omits it.
 
 | Strategy | Behaviour |
 |---|---|
@@ -496,6 +505,17 @@ Optional; only used when `compressor` is configured, and never required for a so
 
 ```
 20
+```
+
+### Thermal boiler draw forecast: topic from `thermal_boilers.*.inputs.topic_draw_forecast`
+
+Used, and then required, only for a thermal boiler with `use_draw_forecast: true`. Published retained, in the same shape as a static load forecast: `kw` is the average hot water draw in kW of heat over the interval starting at `ts`, and a final point marks the end of the covered horizon. Like the PV and load forecasts it must cover the solve horizon, and its coverage limits it. A payload with a non-finite `kw` is rejected and the previous forecast stays in use.
+
+```json
+[
+  {"ts": "2026-03-30T14:00:00+00:00", "kw": 0.08},
+  {"ts": "2026-03-30T15:00:00+00:00", "kw": 0.06}
+]
 ```
 
 ### Space heating demand — topic from `space_heating_hps.*.inputs.topic_heat_needed_kwh`
@@ -983,8 +1003,12 @@ Several static loads may be configured, for example the heat pump forecast from 
 |---|---|---|---|
 | `volume_liters` | float > 0 | — | Tank volume in litres. |
 | `setpoint_c` | float | — | Target hot water temperature (°C). Legacy heater: the tank stays at or below it. Heat sources: heating stops at the lower of this and the source's `max_temp_c`. |
-| `min_temp_c` | float | 40.0 | Minimum tank temperature required to satisfy DHW demand (°C). Must be below `setpoint_c`. |
-| `cooling_rate_k_per_hour` | float ≥ 0 | — | Temperature drop per hour from standby losses and typical draws (K/h). |
+| `min_temp_c` | float | 40.0 | Minimum tank temperature for DHW demand (°C). Hard with a cooling rate, soft but strictly prioritised in standby loss mode. Must be below `setpoint_c`. |
+| `cooling_rate_k_per_hour` | float ≥ 0 or null | null | Cooling-rate loss mode: temperature drop per hour, draws included (K/h). Exclusive with the standby loss fields. |
+| `standby_loss_w` | float > 0 or null | null | Standby loss mode: standing loss in W from the datasheet or energy label (ErP "S", at a 45 K tank-to-room difference). Exactly one of this and `standby_loss_kw_per_k`. |
+| `standby_loss_kw_per_k` | float > 0 or null | null | Standby loss mode: heat loss in kW per K of tank-to-room difference. |
+| `ambient_temp_c` | float or null | null | Standby loss mode: temperature of the room around the tank (°C). With a compressor at most `min_temp_c - 5`. |
+| `use_draw_forecast` | bool | false | Standby loss mode only: subtract a timestamped draw forecast per step. |
 | `elec_power_kw` | float > 0 or null | null | Legacy heater: electric power when on (kW). Required unless `compressor` or `element` is set; must be absent with them. |
 | `cop` | float > 0 or null | null | Legacy heater: coefficient of performance (1.0 when unset). Must be absent with `compressor` or `element`. |
 | `compressor.heat_output_kw` | float > 0 | — | Heat delivered to the tank while the compressor runs (kW). |
@@ -1000,6 +1024,7 @@ Several static loads may be configured, for example the heat pump forecast from 
 | `inputs.topic_current_temp` | string or null | derived | MQTT topic for the current tank temperature (plain float, °C). Derived as `{prefix}/input/thermal_boiler/{name}/temp_c`. |
 | `inputs.topic_source_temp` | string or null | derived | Optional compressor source temperature (°C). Derived as `{prefix}/input/thermal_boiler/{name}/source_temp_c` when `compressor` is set. |
 | `inputs.topic_current_run_minutes` | string or null | derived | Optional compressor run time (minutes, 0 when off). Derived as `{prefix}/input/thermal_boiler/{name}/current_run_minutes` when `compressor` is set. |
+| `inputs.topic_draw_forecast` | string or null | derived | MQTT topic for the draw forecast. Derived as `{prefix}/input/thermal_boiler/{name}/draw_forecast` when `use_draw_forecast` is set. |
 
 #### `space_heating_hps` (dict, keyed by device name)
 
@@ -1115,6 +1140,7 @@ a Home Assistant entity topic) or when sharing a topic between multiple instance
 | `thermal_boilers.{name}.inputs.topic_current_temp` | `{p}/input/thermal_boiler/{name}/temp_c` |
 | `thermal_boilers.{name}.inputs.topic_source_temp` (with `compressor`) | `{p}/input/thermal_boiler/{name}/source_temp_c` |
 | `thermal_boilers.{name}.inputs.topic_current_run_minutes` (with `compressor`) | `{p}/input/thermal_boiler/{name}/current_run_minutes` |
+| `thermal_boilers.{name}.inputs.topic_draw_forecast` (with `use_draw_forecast`) | `{p}/input/thermal_boiler/{name}/draw_forecast` |
 | `space_heating_hps.{name}.inputs.topic_heat_needed_kwh` | `{p}/input/space_heating/{name}/heat_needed_kwh` |
 | `space_heating_hps.{name}.inputs.topic_heat_produced_today_kwh` | `{p}/input/space_heating/{name}/heat_produced_today_kwh` |
 | `space_heating_hps.{name}.building_thermal.inputs.topic_current_indoor_temp_c` | `{p}/input/space_heating/{name}/btm/indoor_temp_c` |
@@ -1193,6 +1219,7 @@ The solve is blocked if `n_steps` falls below `readiness.min_horizon_hours × 4`
 |---|---|
 | `{prefix}/input/prices` | At least `min_horizon_hours` of future coverage |
 | `{pv_arrays.*.topic_forecast}` | At least `min_horizon_hours` of future coverage |
+| `{thermal_boilers.*.inputs.topic_draw_forecast}` (when `use_draw_forecast` is set and `inputs` is configured) | At least `min_horizon_hours` of future coverage |
 | `{static_loads.*.topic_forecast}` | At least `min_horizon_hours` of future coverage |
 
 ### Gap warnings

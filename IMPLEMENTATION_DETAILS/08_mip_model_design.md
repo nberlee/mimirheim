@@ -224,7 +224,7 @@ One other component installs an objective and solves: `_probe_care_targets` in `
 Internally it branches on `bundle.strategy`:
 
 - **`minimize_cost`** — weighted objective dominated by `confidence[t] × (import_price[t] × import[t] − export_price[t] × export[t])`. Import and export penalties derived from `constraints` block are added.
-- **`minimize_consumption`** — lexicographic two-solve: first minimise total grid import (Phase 1), then minimise full net cost subject to the import bound found in Phase 1 (Phase 2). Phase 2 uses the same objective as `minimize_cost`, so export revenue and device wear are still optimised within the import constraint. If Phase 1 finds no solution there is no bound to lock and no variable values to read, so the lock is skipped, Phase 2 solves for cost alone, and `SolveResult.strategy_degraded` is set. The same flag is set when Phase 1 returns a time-limited incumbent: the lock is applied, but to an achievable volume rather than a proven minimum. Either way the schedule is published under the requested strategy name, and the flag is what says the strategy's guarantee was not delivered.
+- **`minimize_consumption`** — lexicographic two-solve: first minimise total grid import (Phase 1), then minimise full net cost subject to the import bound found in Phase 1 (Phase 2). Phase 2 uses the same objective as `minimize_cost`, so export revenue and device wear are still optimised within the import constraint. If Phase 1 finds no solution there is no bound to lock and no variable values to read, so the lock is skipped, Phase 2 solves for cost alone, and `SolveResult.strategy_degraded` is set. The same flag is set when Phase 1 returns a time-limited incumbent: the lock is applied, but to an achievable volume rather than a proven minimum. Either way the schedule is published under the requested strategy name, and the flag is what says the strategy's guarantee was not delivered. The flag is also set for any strategy by the floor-shortfall fallback of standby-loss thermal boilers (see "Soft tank floor"). Phase 1 and Phase 2 split the budget left after any preliminary solves.
 - **`balanced`** — weighted combination of cost and self-sufficiency terms using `balanced_weights` from config.
 
 All three modes add:
@@ -249,23 +249,26 @@ This enforces that at every time step, total production equals total consumption
 
 ## Thermal boiler and DHW tank dynamics
 
-`ThermalBoilerDevice` and the DHW portion of `CombiHeatPumpDevice` share the same first-order lumped-capacitance tank model. Tank temperature at each step is a decision variable bounded by the configured safety limits:
+`ThermalBoilerDevice` and the DHW portion of `CombiHeatPumpDevice` model the tank as one well-mixed temperature `T_tank[t]` (°C at the end of step `t`), with `current_temp_c` from the MQTT sensor as the start value. Let `cap = V * c_p` be the thermal capacity in kWh/K, with `V` the volume in litres and `c_p = 0.001163` kWh/(litre·K). The heater is a binary `on[t]` delivering `P_heat = elec_power_kw * cop` kW of heat while on.
+
+A thermal boiler uses one of two loss modes (exactly one is configured):
+
+**Legacy cooling rate** (`cooling_rate_k_per_hour`). Standby loss and typical draws are lumped into a constant temperature drop:
 
 ```
-T_tank[t] ∈ [min_temp_c, max_temp_c]
+T_tank[t] = T_tank[t-1] - cooling_rate_k_per_hour * dt + P_heat * dt / cap * on[t]
+min_temp_c <= T_tank[t] <= setpoint_c          (hard, as explicit constraints)
 ```
 
-The tank dynamics are modelled as a discrete-time energy balance. Let $V$ be the tank volume (litres), $c_p = 0.001163$ kWh/(litre·K) be the specific heat of water, and $L$ be the heat loss coefficient (kW/K):
+**Standby loss** (`standby_loss_w` or `standby_loss_kw_per_k`, with `ambient_temp_c`). The loss is proportional to the tank's temperature above the room, and an optional draw forecast is subtracted per step (`draw_kw[t]`, kW thermal; 0 without a draw forecast). `standby_loss_w` is the datasheet standing loss measured at a 45 K difference and converts as `L = W / 45 / 1000` kW/K:
 
-$$T_{tank}[t] = T_{tank}[t-1] + \frac{\Delta t}{V \cdot c_p} \left( P_{heat}[t] - L \cdot (T_{tank}[t-1] - T_{amb}) \right)$$
+```
+T_tank[t] = T_tank[t-1] + (P_heat * on[t] - L * (T_tank[t-1] - ambient_temp_c) - draw_kw[t]) * dt / cap
+T_tank[t] >= min_temp_c - shortfall[t]          (soft floor, see "Soft tank floor")
+T_tank[t] <= setpoint_c                         (hard)
+```
 
-This is linearised by moving all $T_{tank}$ terms to the left:
-
-$$T_{tank}[t] - \alpha \cdot T_{tank}[t-1] = \frac{\Delta t}{V \cdot c_p} \cdot P_{heat}[t] + \beta_{loss}$$
-
-where $\alpha = 1 - \Delta t \cdot L / (V \cdot c_p)$ is the heat retention factor and $\beta_{loss}$ encodes the ambient heat loss term. The initial condition uses `current_temp_c` from the MQTT sensor reading.
-
-The element/boiler is controlled by a binary variable `on[t]`. When on, `P_heat[t] = element_power_kw * cop`. A minimum run-time constraint (if `min_run_steps > 0`) links consecutive `on[t]` values via a Big-M constraint that requires at least `min_run_steps` of operation once switched on, preventing unrealistic short cycling.
+The loss uses the start-of-step temperature, which keeps the equation linear (an explicit Euler step; at 15-minute steps and a typical tank the loss changes the temperature by well under 0.1 K per step, so the error is negligible).
 
 **Minimum run-time via a start sentinel** (used whenever `min_run_steps > 1`). A binary `start[t]` detects the off-to-on transition and propagates the run length forward:
 
@@ -342,6 +345,42 @@ T_tank[t-1] + elem_kw[t] * dt / (V * c_p) <= ceiling_e + M_e * (1 - elem_on[t]),
 ```
 
 with `ceiling_e = min(element.max_temp_c, setpoint_c)`. When `elem_on[t] = 0` the power is 0, and `M_e` is the largest possible excess of the previous temperature over the ceiling, so a tank above the element limit cools passively. The element's electric power has no temperature product, so continuous operation is exact. The tank dynamics add both sources: `T_tank[t] = T_tank[t-1] - cool + rise * on[t] + elem_kw[t] * dt / (V * c_p)`, and the electric draw is the compressor power plus `elem_kw[t]`. The wear cost applies to the compressor power only; an element has no compressor to wear out.
+
+### Soft tank floor
+
+In standby mode the floor `min_temp_c` is soft, because a forecast hot water draw can exceed what the heater can supply in time (a long shower), and a hard floor would then make the whole solve infeasible, leaving every device without a plan. In practice the appliance also starts heating by itself during such a draw, so a brief dip below the floor is physical.
+
+`shortfall[t] >= 0` (K) measures the dip, and `T_tank[t]` has no fixed lower bound in this mode (a large draw can take the tank more than a few kelvin below the floor). `floor_shortfall_kh` returns `sum(shortfall[t] * dt)` in K·h. Legacy tanks have no shortfall variables at all.
+
+**Lexicographic priority.** Holding the floor comes before every other goal, and a weighted penalty cannot guarantee that (it is a compromise whose outcome depends on prices, units and the import lock of `minimize_consumption`). Instead `_bound_floor_shortfall` in `build_and_solve`, after the hard caps and before the battery-care probe:
+
+1. Returns at once when no tank has shortfall variables, so other configurations keep an identical solve sequence.
+2. Minimises the total shortfall alone, with a sixth of the cycle budget.
+3. With a solution (optimal or a time-limited incumbent), reads `S*` and adds the hard constraint `sum(shortfall[t] * dt) <= S* + 1e-3`. When the floor can be held, `S* = 0` and the tank behaves exactly like a hard floor. An incumbent bound is valid but may be looser than the true minimum.
+4. When the model is proven infeasible, adds nothing; the main solve reports it through the fault path.
+5. Without a solution in its time, keeps the shortfall objective: the probe and the strategy are skipped, the rest of the budget minimises shortfall, and the result is marked `strategy_degraded`. The floor is never silently dropped or forced hard on a timeout.
+
+Everything after the bound (the probe, every strategy and the terminal value) runs unchanged and cannot trade tank temperature away, and no shortfall term enters their objectives, so the solver's relative gap applies to the secondary objective alone. The time spent on the pre-solve and the probe is deducted once: `ObjectiveBuilder.build(..., time_budget_s=remaining)` receives what is left, which `minimize_consumption` splits between its phases. `apply_gain_threshold` leaves a degraded result unchanged, because zeroing part of its dispatch could break the constraints it was solved under.
+
+### Heat sources with standby loss
+
+The heat mode (legacy heater, or `compressor` and/or `element`) and the loss mode (`cooling_rate_k_per_hour`, or standby loss with `ambient_temp_c` and optionally a draw forecast) are independent choices. Every combination uses one tank equation per step:
+
+```
+T_tank[t] = T_tank[t-1] + heat_k[t] - loss_k[t]
+heat_k[t] = elec_power_kw * cop * on[t] * dt / (V * c_p)                        (legacy heater)
+          = (heat_output_kw * on[t] + elem_kw[t]) * dt / (V * c_p)              (heat sources)
+loss_k[t] = cooling_rate_k_per_hour * dt                                         (cooling rate)
+          = (L * (T_tank[t-1] - T_room) + draw_kw[t]) * dt / (V * c_p)            (standby loss)
+```
+
+The within-step convention is unchanged (heat added first, loss removed afterwards), so the heating ceilings of the sources still bound `T_tank[t-1] + heat` and draws cannot hide overheating. The floor is hard with the cooling rate and soft (`T_tank[t] >= min_temp_c - shortfall[t]`, with the lexicographic shortfall bound above) with standby loss, in both heat modes; the shortfall bound sees every tank that has shortfall variables.
+
+**Bounds.** Only the compressor's exact product `z[t] = on[t] * T_tank[t-1]` needs finite bounds on the tank temperature. A legacy heater or an element-only tank with standby loss has no lower bound, as before. A tank with a compressor keeps `T_tank[t] >= min_temp_c - 5` in both loss modes, the range over which the validator proves the compressor power positive. With standby loss, a compressor tank measured colder than that at the start (a cold start) is modelled as starting at `min_temp_c - 5`: extending the bound down to the measurement would use the compressor's power line below its validated range, where a steep curve turns negative and a running compressor would count as generation. The plan is then slightly optimistic about the stored heat, only in this rare case, and the planner heats such a tank immediately anyway; the next solve starts from the new measurement. With standby loss the floor is soft between `min_temp_c - 5` and `min_temp_c`; a forecast draw that would take such a tank more than 5 K below the floor despite full heating makes the solve infeasible, and production keeps its last schedule. This is a deliberate exception to the soft floor's "never infeasible" behaviour, for this one combination. The upper bound of a compressor tank is `max(tank_max_temp_c(), T0)`: a hot water tank stands in a colder room (the validator requires `ambient_temp_c <= min_temp_c - 5` with a compressor, and the model start is never below that), so it only loses heat to the room. An element-only tank with standby loss has no such validator, so the room may be warmer than the tank; with `a = L * dt / (V * c_p) <= 1`, a step without heating ends at or below `max(U, T_room)`, and a heated step, allowed only while `T[t-1] + h <= ceiling` with `h` one step of full element heat, ends at or below `max(ceiling, T_room) + a * h`. Its upper bound is therefore `max(tank_max_temp_c(), T0, T_room) + a * h`.
+
+**Validation.** Standby loss must satisfy `L * 0.25 h <= V * c_p` (`a <= 1` at the 15-minute step), so the exact step never overshoots the room. A tank with a compressor and standby loss needs `ambient_temp_c <= min_temp_c - 5`.
+
+**Minimum run across solves.** The carry-over of a compressor run that started before the solve predicts the forced steps with the same equation: `T <- T + rise - loss_k`, with the standby loss and the draw forecast when configured, and forces only the steps whose peak `T + rise` stays at or below the ceiling.
 
 ## Space heating heat pump model
 

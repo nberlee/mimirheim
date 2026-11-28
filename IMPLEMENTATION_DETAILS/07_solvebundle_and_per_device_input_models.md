@@ -66,11 +66,17 @@ class ThermalBoilerInputs(BaseModel):
     The compressor fields are optional and default to "unknown": the device
     then uses the configured reference source temperature and leaves the
     first step free of the minimum run.
+
+    With a draw forecast (standby loss mode), draw_kw carries the draw per
+    horizon step and draw_forecast the raw timestamped forecast, which
+    _clip_bundle leaves whole so draws beyond the horizon stay readable.
     """
     current_temp_c: float
     source_temp_c: float | None = None        # None when absent or unusable
     source_temp_invalid: bool = False         # True when a received reading was unusable
     current_run_minutes: float | None = Field(default=None, ge=0)
+    draw_kw: list[float] | None = None                    # kW thermal per step, finite, >= 0, horizon length
+    draw_forecast: list[PowerForecastStep] | None = None  # raw forecast, not clipped
 
 class SpaceHeatingInputs(BaseModel):
     """Current state for a space heating heat pump.

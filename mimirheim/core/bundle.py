@@ -22,6 +22,8 @@ vocabulary between the IO layer (which populates the models) and the solver core
 from datetime import datetime
 from typing import Literal
 
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -132,8 +134,10 @@ class PowerForecastStep(BaseModel):
 
     Attributes:
         ts: UTC datetime of this forecast point.
-        kw: Forecast power in kW. Must be non-negative (generation for PV,
-            consumption for base load — both are strictly positive quantities).
+        kw: Forecast power in kW. Must be non-negative and finite (generation
+            for PV, consumption for base load, hot water draw: all positive
+            quantities). A non-finite value is rejected at parsing, so a bad
+            payload never replaces the last valid forecast.
         confidence: Forecast confidence in [0, 1]. Defaults to 1.0 when
             not supplied by the data source.
     """
@@ -141,7 +145,7 @@ class PowerForecastStep(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ts: datetime
-    kw: float = Field(ge=0, description="Forecast power in kW.")
+    kw: float = Field(ge=0, allow_inf_nan=False, description="Forecast power in kW.")
     confidence: float = Field(ge=0.0, le=1.0, default=1.0, description="Forecast confidence [0, 1].")
 
 
@@ -280,6 +284,12 @@ class ThermalBoilerInputs(BaseModel):
             was not finite or lay outside the configured plausible range.
         current_run_minutes: How long the compressor has been running when
             the solve starts, in minutes (0 when off), or None when unknown.
+        draw_kw: Hot water draw per horizon step in kW thermal, resampled from
+            the draw forecast, or None when the tank does not use one. Same
+            length as the horizon.
+        draw_forecast: The raw timestamped draw forecast, kept unclipped so a
+            model can read draws beyond the main horizon; its coverage ends at
+            the last ``ts``. None when the tank does not use one.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -295,6 +305,12 @@ class ThermalBoilerInputs(BaseModel):
     )
     current_run_minutes: float | None = Field(
         default=None, ge=0, allow_inf_nan=False, description="Minutes the compressor has been running, or None."
+    )
+    draw_kw: list[Annotated[float, Field(ge=0, allow_inf_nan=False)]] | None = Field(
+        default=None, description="Hot water draw per step in kW thermal."
+    )
+    draw_forecast: list[PowerForecastStep] | None = Field(
+        default=None, description="Raw timestamped hot water draw forecast."
     )
 
 
@@ -463,6 +479,23 @@ class SolveBundle(BaseModel):
             "automation when the load physically begins."
         ),
     )
+
+    @model_validator(mode="after")
+    def _validate_thermal_draws(self) -> "SolveBundle":
+        """Reject a per-step draw series that does not cover the horizon.
+
+        The thermal boiler model indexes ``draw_kw`` by step; a shorter list
+        would fail inside the solve, and a longer one would silently use
+        draws for steps the horizon does not contain.
+        """
+        n = len(self.horizon_prices)
+        for name, inputs in self.thermal_boiler_inputs.items():
+            if inputs.draw_kw is not None and len(inputs.draw_kw) != n:
+                raise ValueError(
+                    f"thermal_boiler_inputs[{name!r}].draw_kw has {len(inputs.draw_kw)} steps "
+                    f"but the horizon has {n}."
+                )
+        return self
 
     @model_validator(mode="after")
     def _pv_forecasts_consistent(self) -> "SolveBundle":
@@ -746,9 +779,13 @@ class SolveResult(BaseModel):
             can fail to establish a minimum: no solution at all, in which case
             no volume is locked and the second phase solves for cost alone; or
             a time-limited incumbent, which is locked but is an achievable
-            volume rather than a proven minimum. ``strategy`` still names what
-            was asked for, so this flag is the only thing saying the schedule
-            does not carry the minimum-import guarantee that name implies.
+            volume rather than a proven minimum. Also set by any strategy when
+            the floor-shortfall pre-solve of a standby-loss thermal boiler
+            found no solution in its time, so the schedule only minimises tank
+            shortfall. ``strategy`` still names what was asked for, so this
+            flag is the only thing saying the schedule does not carry the
+            guarantee that name implies. The flag is informational: the
+            schedule is dispatched as usual.
         solve_time_utc: The 15-minute slot boundary that step 0 of ``schedule``
             refers to, copied from ``SolveBundle.solve_time_utc``. This is the
             single time origin for the whole result: every consumer that needs

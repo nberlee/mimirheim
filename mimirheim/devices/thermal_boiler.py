@@ -94,6 +94,9 @@ class ThermalBoilerDevice:
         self._elec_kw: dict[int, Any] = {}
         # Compressor electric power expression per step (heat-source mode).
         self._comp_kw: dict[int, Any] = {}
+        # Standby loss mode only: _shortfall[t] = kelvin below min_temp_c at
+        # the end of step t (soft floor). Empty for legacy tanks.
+        self._shortfall: dict[int, Any] = {}
 
         self._dt: float = 0.25  # set from ctx in add_variables
 
@@ -103,12 +106,15 @@ class ThermalBoilerDevice:
         For each time step t in ctx.T:
 
         - ``_T_tank[t]``: Water temperature at the end of step t, in degrees
-          Celsius. Lower bound: ``min_temp_c − 5`` (small numerical slack below
-          the hard bound, which is enforced as a constraint). Upper bound:
-          ``setpoint_c + 5`` (corresponding slack above the setpoint). These
-          loose variable bounds prevent the LP from becoming infeasible due to
-          numerical noise; the hard temperature bounds are enforced explicitly
-          in ``add_constraints``.
+          Celsius. Legacy mode: lower bound ``min_temp_c − 5`` (small numerical
+          slack below the hard bound, which is enforced as a constraint).
+          Standby mode: no fixed lower bound (-1e30), because a large draw can
+          take the tank far below the floor. Upper bound in both modes:
+          ``setpoint_c + 5`` (slack above the setpoint, which is enforced as a
+          constraint in ``add_constraints``).
+
+        - ``_shortfall[t]`` (standby mode only): kelvin below ``min_temp_c`` at
+          the end of step t, >= 0. Makes the floor soft.
 
         - ``_heater_on[t]``: Binary variable. 1 = the heating element or heat
           pump compressor is active during step t. 0 = off. The on/off state
@@ -130,8 +136,29 @@ class ThermalBoilerDevice:
         self._dt = ctx.dt
         cfg = self.config
 
+        standby = cfg.standby_loss_kw_per_k_value() is not None
         for t in ctx.T:
-            if not cfg.uses_heat_sources():
+            if cfg.uses_heat_sources():
+                # T_tank[t] in °C, heat-source mode. No fixed upper bound: a tank
+                # left hot by other heating may start above every limit and
+                # cools passively; add_constraints adds the upper bound once the
+                # starting temperature is known. The lower bound exists only
+                # where the compressor's exact product z = on * T[t-1] needs it
+                # (min_temp_c - 5); an element-only tank with standby loss has
+                # none, like a legacy standby tank. See IMPLEMENTATION_DETAILS.md
+                # §8, subsections "Thermal boiler heat sources" and "Heat
+                # sources with standby loss".
+                # The compressor's bound is set in add_constraints, where the
+                # measured start temperature is known (a tank measured colder
+                # than min_temp_c - 5 must be able to climb).
+                lb = cfg.tank_min_temp_bound_c() if cfg.compressor is not None and not standby else -1e30
+                self._T_tank[t] = ctx.solver.add_var(lb=lb)
+            elif standby:
+                # T_tank[t] in °C, standby mode. No fixed lower bound: a large
+                # draw can take the tank well below the floor, which the soft
+                # floor below measures instead of forbidding.
+                self._T_tank[t] = ctx.solver.add_var(lb=-1e30, ub=cfg.setpoint_c + 5.0)
+            else:
                 # T_tank[t]: tank temperature at the end of step t.
                 # A small slack on the bounds (±5°C) keeps the LP feasible under
                 # minor numerical noise while the real bounds are handled as
@@ -140,13 +167,12 @@ class ThermalBoilerDevice:
                     lb=cfg.min_temp_c - 5.0,
                     ub=cfg.setpoint_c + 5.0,
                 )
-            else:
-                # T_tank[t] in °C, heat-source mode. No fixed upper bound: a tank
-                # left hot by other heating may start above every limit and
-                # cools passively. add_constraints adds the upper bound once
-                # the starting temperature is known. See IMPLEMENTATION_DETAILS.md
-                # §8, subsection "Thermal boiler heat sources".
-                self._T_tank[t] = ctx.solver.add_var(lb=cfg.tank_min_temp_bound_c())
+
+            if standby:
+                # shortfall[t]: kelvin the tank is below min_temp_c at the end
+                # of step t; zero whenever the floor holds (both heat modes).
+                # See IMPLEMENTATION_DETAILS.md §8, subsection "Soft tank floor".
+                self._shortfall[t] = ctx.solver.add_var(lb=0.0)
 
             if not cfg.uses_heat_sources() or cfg.compressor is not None:
                 # heater_on[t]: binary on/off for the legacy heater or the
@@ -178,20 +204,27 @@ class ThermalBoilerDevice:
     def add_constraints(self, ctx: ModelContext, inputs: ThermalBoilerInputs) -> None:
         """Add all MILP constraints for this thermal boiler.
 
-        Adds, per step: the temperature dynamics equation (``T_tank[t] =
-        T_tank[t-1] - cool_per_step + heat_rise_per_step * heater_on[t]``,
-        with ``inputs.current_temp_c`` as the initial condition at ``t=0``),
-        hard bounds (``min_temp_c <= T_tank[t] <= setpoint_c``, enforced as
-        explicit constraints because the dynamics can otherwise push past
-        tightened variable bounds), and, when ``min_run_steps > 1``, the
-        minimum run-time constraint. See IMPLEMENTATION_DETAILS.md §8,
-        subsection "Thermal boiler and DHW tank dynamics", for the tank model
-        derivation and the start-sentinel run-length mechanism.
+        Legacy mode adds, per step: the temperature dynamics equation
+        (``T_tank[t] = T_tank[t-1] - cool_per_step + heat_rise_per_step *
+        heater_on[t]``, with ``inputs.current_temp_c`` as the initial condition
+        at ``t=0``) and hard bounds (``min_temp_c <= T_tank[t] <= setpoint_c``,
+        enforced as explicit constraints because the dynamics can otherwise
+        push past tightened variable bounds). Standby mode replaces these with
+        the standby-loss dynamics, the per-step draw, a soft floor and the
+        hard setpoint cap (see ``_add_standby_constraints``). Both modes add,
+        when ``min_run_steps > 1``, the minimum run-time constraint. See
+        IMPLEMENTATION_DETAILS.md §8, subsections "Thermal boiler and DHW tank
+        dynamics" and "Soft tank floor".
 
         Args:
             ctx: The current solve context.
-            inputs: Live temperature reading for this boiler. ``current_temp_c``
-                is the initial tank temperature for the first step.
+            inputs: Live readings for this boiler. ``current_temp_c`` is the
+                initial tank temperature for the first step; ``draw_kw`` the
+                per-step draw for a tank that uses a draw forecast.
+
+        Raises:
+            ValueError: If the tank uses a draw forecast and ``inputs.draw_kw``
+                is missing.
         """
         cfg = self.config
         if cfg.uses_heat_sources():
@@ -199,6 +232,10 @@ class ThermalBoilerDevice:
             if cfg.compressor is not None:
                 self._add_min_run_constraints(ctx)
                 self._add_run_carry_over(ctx, inputs)
+            return
+        if cfg.standby_loss_kw_per_k_value() is not None:
+            self._add_standby_constraints(ctx, inputs)
+            self._add_min_run_constraints(ctx)
             return
 
         # Thermal parameters derived from static config (plain floats, not
@@ -226,6 +263,80 @@ class ThermalBoilerDevice:
             ctx.solver.add_constraint(self._T_tank[t] <= cfg.setpoint_c)
 
         self._add_min_run_constraints(ctx)
+
+    def _add_standby_constraints(self, ctx: ModelContext, inputs: ThermalBoilerInputs) -> None:
+        """Add standby-mode dynamics, the soft floor and the setpoint cap.
+
+        Per step, the tank gains the heater's heat and loses the standby loss
+        (proportional to its temperature above the room) and the forecast
+        draw:
+
+            T[t] = T[t-1] + (P_heat * on[t] - L * (T[t-1] - T_room) - draw[t]) * dt / cap
+
+        The loss uses the start-of-step temperature, so the equation stays
+        linear. The floor is soft: ``T[t] >= min_temp_c - shortfall[t]``.
+        See IMPLEMENTATION_DETAILS.md §8, subsections "Thermal boiler and DHW
+        tank dynamics" and "Soft tank floor".
+
+        Args:
+            ctx: The current solve context.
+            inputs: Live readings: ``current_temp_c`` and, with a draw
+                forecast, ``draw_kw`` per step.
+
+        Raises:
+            ValueError: If the tank uses a draw forecast and ``draw_kw`` is
+                missing.
+        """
+        cfg = self.config
+        if cfg.use_draw_forecast and inputs.draw_kw is None:
+            raise ValueError(
+                f"Thermal boiler {self.name!r} uses a draw forecast but the bundle has no draw_kw."
+            )
+        loss_kw_per_k = cfg.standby_loss_kw_per_k_value()
+        assert loss_kw_per_k is not None and cfg.ambient_temp_c is not None
+        thermal_cap_kwh_per_k = cfg.volume_liters * _WATER_THERMAL_CAP_KWH_PER_LITRE_K
+        # k_per_kwh: temperature change in K per kWh of heat added or removed.
+        k_per_kwh = 1.0 / thermal_cap_kwh_per_k
+        heat_kw = cfg.elec_power_kw * cfg.effective_cop()
+
+        for t in ctx.T:
+            prior: Any = inputs.current_temp_c if t == 0 else self._T_tank[t - 1]
+            # Draws only for tanks that use the forecast; a bundle may carry
+            # draw_kw for a tank whose forecast has since been switched off.
+            draw_kw = inputs.draw_kw[t] if cfg.use_draw_forecast and inputs.draw_kw is not None else 0.0
+            # Tank temperature after heating, standby loss and draw in step t.
+            ctx.solver.add_constraint(
+                self._T_tank[t]
+                == prior
+                + (
+                    heat_kw * self._heater_on[t]
+                    - loss_kw_per_k * (prior - cfg.ambient_temp_c)
+                    - draw_kw
+                )
+                * ctx.dt
+                * k_per_kwh
+            )
+            # Soft floor: shortfall[t] covers any dip below min_temp_c.
+            ctx.solver.add_constraint(self._T_tank[t] >= cfg.min_temp_c - self._shortfall[t])
+            # Hard cap at the setpoint, as in legacy mode.
+            ctx.solver.add_constraint(self._T_tank[t] <= cfg.setpoint_c)
+
+    def floor_shortfall_kh(self, ctx: ModelContext) -> Any | None:
+        """Total time-weighted dip below ``min_temp_c``, in K·h, or None for legacy tanks.
+
+        Args:
+            ctx: The current solve context.
+
+        Returns:
+            Solver expression ``sum(shortfall[t] * dt)``, or None when the
+            tank has a hard floor (legacy cooling-rate mode).
+        """
+        if not self._shortfall:
+            return None
+        total: Any = 0.0
+        for t in ctx.T:
+            total = total + self._shortfall[t] * ctx.dt
+        return total
 
     def _add_min_run_constraints(self, ctx: ModelContext) -> None:
         """Add the minimum run-length constraints on ``_heater_on``."""
@@ -289,47 +400,79 @@ class ThermalBoilerDevice:
             return
         forced = min(math.ceil(remaining_minutes / step_minutes - 1e-9), steps)
         # While forced on (and the element excluded) the trajectory is fixed:
-        # each step adds rise and loses the cooling, so the peak of step t is
-        # T0 + t * (rise - cool) + rise. Force only the steps before the first
-        # peak above the ceiling.
+        # each step adds rise and loses the step's loss (the cooling rate, or
+        # standby loss and draw from the tank equation), so the peak of step t
+        # is T[t-1] + rise. Force only the steps before the first peak above
+        # the ceiling.
         thermal_cap_kwh_per_k = cfg.volume_liters * _WATER_THERMAL_CAP_KWH_PER_LITRE_K
         rise = comp.heat_output_kw * ctx.dt / thermal_cap_kwh_per_k
-        cool = cfg.cooling_rate_k_per_hour * ctx.dt
         ceiling = min(comp.max_temp_c, cfg.setpoint_c)
+        temp = self._model_start_temp_c(inputs)
         for t in range(forced):
-            if _peak_exceeds(inputs.current_temp_c + t * (rise - cool) + rise, ceiling):
+            if _peak_exceeds(temp + rise, ceiling):
                 break
             # on[t]: forced on, the run started before this solve.
             ctx.solver.add_constraint(on[t] == 1)
+            temp = temp + rise - float(self._loss_k(ctx, t, temp, inputs))
 
     def _add_source_constraints(self, ctx: ModelContext, inputs: ThermalBoilerInputs) -> None:
         """Add dynamics, bounds, heating ceilings and electric power for a heat-source tank.
 
-        Within a step, heat is added first and the cooling loss is removed
+        Within a step, heat is added first and the loss is removed
         afterwards, so the highest temperature in step t is
         ``T_tank[t-1] + heat * dt / cap`` and the lowest is the lower
-        endpoint. See IMPLEMENTATION_DETAILS.md §8, subsection "Thermal boiler
-        heat sources".
+        endpoint. The loss is the cooling rate, or with standby loss
+        ``L * (T[t-1] - T_room) + draw[t]`` (kW) over the step; the floor is
+        hard with the cooling rate and soft with standby loss. See
+        IMPLEMENTATION_DETAILS.md §8, subsections "Thermal boiler heat
+        sources" and "Heat sources with standby loss".
 
         Args:
             ctx: The current solve context.
             inputs: Live readings. ``current_temp_c`` is the starting
                 temperature; ``source_temp_c`` (None means the reference
-                temperature) shifts the compressor's electric power.
+                temperature) shifts the compressor's electric power;
+                ``draw_kw`` the per-step draw for a tank that uses a draw
+                forecast.
+
+        Raises:
+            ValueError: If the tank uses a draw forecast and ``draw_kw`` is
+                missing.
         """
         cfg = self.config
         comp = cfg.compressor
         elem = cfg.element
         thermal_cap_kwh_per_k = cfg.volume_liters * _WATER_THERMAL_CAP_KWH_PER_LITRE_K
-        cool_per_step = cfg.cooling_rate_k_per_hour * ctx.dt
-        t0 = inputs.current_temp_c
-        # lower, upper: bounds on every T_tank[t] in °C. Heating only happens
-        # below a ceiling <= tank_max_temp_c(), so the tank never exceeds
-        # max(tank_max_temp_c(), start).
-        lower = cfg.min_temp_c
-        upper = max(cfg.tank_max_temp_c(), t0)
+        t0 = self._model_start_temp_c(inputs)
+        loss_kw_per_k = cfg.standby_loss_kw_per_k_value()
+        standby = loss_kw_per_k is not None
+        if cfg.use_draw_forecast and inputs.draw_kw is None:
+            raise ValueError(f"Thermal boiler {self.name!r} uses a draw forecast but the bundle has no draw_kw.")
         # k_per_kw: temperature gain in K over one step per kW of heat.
         k_per_kw = ctx.dt / thermal_cap_kwh_per_k
+        # lower, upper: bounds on every T_tank[t] in °C used by the exact
+        # compressor product and the ceilings. Heating only happens below a
+        # ceiling <= tank_max_temp_c(), so the tank never exceeds
+        # max(tank_max_temp_c(), start) unless the room warms it. See
+        # IMPLEMENTATION_DETAILS.md §8, subsection "Heat sources with standby loss".
+        if standby and comp is None:
+            assert loss_kw_per_k is not None and cfg.ambient_temp_c is not None
+            # Element only: no lower bound is needed, and a room above the
+            # tank warms it towards the room; a * (one step of element heat)
+            # covers the heated step that ends there.
+            lower = -1e30
+            upper = max(cfg.tank_max_temp_c(), t0, cfg.ambient_temp_c) + (
+                loss_kw_per_k * k_per_kw * elem.power_kw * k_per_kw if elem is not None else 0.0
+            )
+        elif standby:
+            # Compressor: the floor is soft down to tank_min_temp_bound_c();
+            # the start is clamped to it and validation keeps the room at or
+            # below it, so passive warming never lifts the tank.
+            lower = cfg.tank_min_temp_bound_c()
+            upper = max(cfg.tank_max_temp_c(), t0)
+        else:
+            lower = cfg.min_temp_c
+            upper = max(cfg.tank_max_temp_c(), t0)
 
         for t in ctx.T:
             prior: Any = t0 if t == 0 else self._T_tank[t - 1]
@@ -349,12 +492,61 @@ class ThermalBoilerDevice:
                 ctx.solver.add_constraint(self._heater_on[t] + self._elem_on[t] <= 1)
             self._elec_kw[t] = elec_kw
 
-            # Tank temperature after heating and cooling in step t.
-            ctx.solver.add_constraint(self._T_tank[t] == prior - cool_per_step + heat_k)
-            # Hard floor, as in legacy mode; the upper bound follows from the
-            # ceilings and keeps the linearisation exact.
-            ctx.solver.add_constraint(self._T_tank[t] >= lower)
+            # Tank temperature after heating and the loss in step t.
+            ctx.solver.add_constraint(self._T_tank[t] == prior + heat_k - self._loss_k(ctx, t, prior, inputs))
+            if standby:
+                # Soft floor: shortfall[t] covers any dip below min_temp_c.
+                ctx.solver.add_constraint(self._T_tank[t] >= cfg.min_temp_c - self._shortfall[t])
+                if comp is not None:
+                    # Lowest temperature the compressor's exact product allows
+                    # (min_temp_c - 5); see
+                    # IMPLEMENTATION_DETAILS.md §8, "Heat sources with standby loss".
+                    ctx.solver.add_constraint(self._T_tank[t] >= lower)
+            else:
+                # Hard floor, as in legacy mode.
+                ctx.solver.add_constraint(self._T_tank[t] >= lower)
+            # Upper bound: follows from the ceilings and keeps the linearisation exact.
             ctx.solver.add_constraint(self._T_tank[t] <= upper)
+
+    def _model_start_temp_c(self, inputs: ThermalBoilerInputs) -> float:
+        """Start temperature the model uses, in °C.
+
+        A compressor tank with standby loss measured below
+        ``tank_min_temp_bound_c()`` starts at that bound: below it the
+        compressor's power line is outside its validated range and could
+        turn negative. Every other tank starts at the measurement.
+
+        Args:
+            inputs: Live readings; ``current_temp_c`` is the measurement.
+
+        Returns:
+            The start temperature in °C.
+        """
+        cfg = self.config
+        if cfg.compressor is not None and cfg.standby_loss_kw_per_k_value() is not None:
+            return max(inputs.current_temp_c, cfg.tank_min_temp_bound_c())
+        return inputs.current_temp_c
+
+    def _loss_k(self, ctx: ModelContext, t: int, prior: Any, inputs: ThermalBoilerInputs) -> Any:
+        """Temperature lost in step t, in K: the cooling rate, or standby loss plus draw.
+
+        Args:
+            ctx: The current solve context.
+            t: The step.
+            prior: Start-of-step temperature (constant or solver variable).
+            inputs: Live readings; ``draw_kw`` with a draw forecast.
+
+        Returns:
+            A float or solver expression in kelvin.
+        """
+        cfg = self.config
+        loss_kw_per_k = cfg.standby_loss_kw_per_k_value()
+        if loss_kw_per_k is None:
+            return cfg.cooling_rate_k_per_hour * ctx.dt
+        assert cfg.ambient_temp_c is not None
+        draw_kw = inputs.draw_kw[t] if cfg.use_draw_forecast and inputs.draw_kw is not None else 0.0
+        k_per_kw = ctx.dt / (cfg.volume_liters * _WATER_THERMAL_CAP_KWH_PER_LITRE_K)
+        return (loss_kw_per_k * (prior - cfg.ambient_temp_c) + draw_kw) * k_per_kw
 
     def _add_compressor_step(
         self, ctx: ModelContext, t: int, prior: Any, inputs: ThermalBoilerInputs, lower: float, upper: float

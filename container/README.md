@@ -37,6 +37,7 @@ down (see [Enabling services](#enabling-services-enable_service) below).
 | `baseload-ha-db` | `ENABLE_BASELOAD_HA_DB` | `/config/baseload-ha-db.yaml` | `baseload_ha_db` |
 | `baseload-static` | `ENABLE_BASELOAD_STATIC` | `/config/baseload-static.yaml` | `baseload_static` |
 | `baseload-weather` | `ENABLE_BASELOAD_WEATHER` | `/config/baseload-weather.yaml` | `baseload_weather` |
+| `hot-water-draw` | `ENABLE_HOT_WATER_DRAW` | `/config/hot-water-draw.yaml` | `hot_water_draw` |
 | `reporter` | `ENABLE_REPORTER` | `/config/reporter.yaml` | `reporter` |
 
 ### Enabling services (`ENABLE_<SERVICE>`)

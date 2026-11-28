@@ -634,3 +634,20 @@ def deferrable_recommended_start_topic(prefix: str, name: str) -> str:
         e.g. ``"mimir/output/deferrable/washing_machine/recommended_start"``.
     """
     return f"{prefix}/output/deferrable/{name}/recommended_start"
+
+
+def thermal_boiler_draw_forecast_topic(prefix: str, name: str) -> str:
+    """Return the topic for a thermal boiler's hot water draw forecast.
+
+    Corresponds to ``thermal_boilers.{name}.inputs.topic_draw_forecast``. The
+    payload has the static-load forecast shape: ``[{ts, kw}]`` with ``kw`` the
+    average thermal draw over the interval starting at ``ts``.
+
+    Args:
+        prefix: The ``mqtt.topic_prefix`` value from mimirheim config.
+        name: The thermal boiler device name.
+
+    Returns:
+        e.g. ``"mimir/input/thermal_boiler/dhw_boiler/draw_forecast"``.
+    """
+    return f"{prefix}/input/thermal_boiler/{name}/draw_forecast"
