@@ -26,7 +26,7 @@ from dhw_benchmark.model import CalibratedModel
 T0 = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
 Q = timedelta(minutes=15)
 M = timedelta(minutes=1)
-PARAMS = FourNodeParams(0.5, 0.6, 1.2, 0.01, 0.02, 0.005, 4.2, 0.08, -0.12)
+PARAMS = FourNodeParams(0.5, 0.6, 1.2, 0.01, 0.02, 0.0024, 0.0026, 4.2, 0.08, -0.12)
 MODEL = CalibratedModel(params=PARAMS, settings=FitSettings(18.0, 12.0, 0.05, "A", 0), domain=None)
 POWER = PowerModel("first", (1.4, 0.02, 0.03), {"t_first": (10.0, 70.0), "source": (0.0, 20.0)}, (0.5, 2.5))
 BATTERY = Battery(50.0, 10.0, 8.6, 8.6, 0.95, 0.95, 0.04)

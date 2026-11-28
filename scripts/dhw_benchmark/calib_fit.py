@@ -1,7 +1,7 @@
 """Fit the four-node tank model to draw-free windows (benchmark ticket 03, revisions 8-13).
 
 The plant has two tanks in flow order: A (180 L, nodes A_low and A_high) and
-B (200 L, nodes B_low and B_high). Nine parameters are fitted together by
+B (200 L, nodes B_low and B_high). Ten parameters are fitted together by
 bounded least squares on both probes per minute: each window starts from the
 probes (hidden nodes per plan amendment AA) and runs forward through the
 plant (``plant.step_minute``) with the heat input model (``calib_heat``) and
@@ -49,14 +49,17 @@ TANK_A_L = 180.0
 TANK_B_L = 200.0
 """Tank volumes (spec §16, §18)."""
 
-PARAMETER_NAMES = ("eps_1", "eps_2", "flow_kw_per_k", "k_a", "k_b", "loss_kw_per_k", "cop_ref", "c1", "c2")
+PARAMETER_NAMES = (
+    "eps_1", "eps_2", "flow_kw_per_k", "k_a", "k_b", "loss_a_kw_per_k", "loss_b_kw_per_k", "cop_ref", "c1", "c2"
+)
 BOUNDS: dict[str, tuple[float, float]] = {
     "eps_1": (0.01, 1.0),
     "eps_2": (0.01, 1.0),
     "flow_kw_per_k": (0.05, 10.0),
     "k_a": (0.0, 0.5),
     "k_b": (0.0, 0.5),
-    "loss_kw_per_k": (0.0005, 0.02),
+    "loss_a_kw_per_k": (0.0002, 0.01),
+    "loss_b_kw_per_k": (0.0002, 0.01),
     "cop_ref": (1.0, 8.0),
     "c1": (0.0, 0.5),
     "c2": (-0.5, 0.0),
@@ -114,7 +117,9 @@ class FourNodeParams:
         flow_kw_per_k: Heat-capacity flow of the coil circuit, in kW/K.
         k_a: Exchange between tank A's nodes per kelvin.
         k_b: Exchange between tank B's nodes per kelvin.
-        loss_kw_per_k: Total standby loss, split over the nodes by volume.
+        loss_a_kw_per_k: Standby loss of tank A, split over its nodes by volume.
+        loss_b_kw_per_k: Standby loss of tank B, split over its nodes by volume
+            (plan amendment AS).
         cop_ref: COP at 10 C source and 45 C circuit supply.
         c1: COP change per kelvin of source temperature.
         c2: COP change per kelvin of circuit supply temperature.
@@ -125,7 +130,8 @@ class FourNodeParams:
     flow_kw_per_k: float
     k_a: float
     k_b: float
-    loss_kw_per_k: float
+    loss_a_kw_per_k: float
+    loss_b_kw_per_k: float
     cop_ref: float
     c1: float
     c2: float
@@ -139,7 +145,7 @@ class FourNodeParams:
         """Parameters from a vector in ``PARAMETER_NAMES`` order.
 
         Args:
-            values: Nine numbers.
+            values: Ten numbers.
 
         Returns:
             The parameters.
@@ -161,14 +167,18 @@ class FourNodeParams:
             TANK_B_L * settings.split_b,
             TANK_B_L * (1.0 - settings.split_b),
         ]
-        total = TANK_A_L + TANK_B_L
         return PlantParams(
             volumes_l=volumes,
             tank_pairs=[
                 TankPair(lower=A_LOW, upper=A_HIGH, k_kw_per_k=self.k_a),
                 TankPair(lower=B_LOW, upper=B_HIGH, k_kw_per_k=self.k_b),
             ],
-            loss_kw_per_k=[self.loss_kw_per_k * v / total for v in volumes],
+            loss_kw_per_k=[
+                self.loss_a_kw_per_k * volumes[0] / TANK_A_L,
+                self.loss_a_kw_per_k * volumes[1] / TANK_A_L,
+                self.loss_b_kw_per_k * volumes[2] / TANK_B_L,
+                self.loss_b_kw_per_k * volumes[3] / TANK_B_L,
+            ],
             room_temp_c=settings.room_temp_c,
             cold_temp_c=settings.cold_temp_c,
         )
@@ -190,11 +200,11 @@ class FourNodeParams:
 
 
 STARTS: tuple[FourNodeParams, ...] = (
-    FourNodeParams(0.5, 0.5, 1.0, 0.05, 0.05, 0.004, 4.0, 0.05, -0.1),
-    FourNodeParams(0.2, 0.8, 0.3, 0.01, 0.2, 0.002, 3.0, 0.0, -0.05),
-    FourNodeParams(0.8, 0.2, 3.0, 0.2, 0.01, 0.008, 5.0, 0.1, -0.2),
-    FourNodeParams(0.9, 0.9, 0.1, 0.1, 0.1, 0.012, 6.0, 0.2, -0.3),
-    FourNodeParams(0.1, 0.4, 8.0, 0.3, 0.3, 0.001, 2.5, 0.02, -0.02),
+    FourNodeParams(0.5, 0.5, 1.0, 0.05, 0.05, 0.002, 0.002, 4.0, 0.05, -0.1),
+    FourNodeParams(0.2, 0.8, 0.3, 0.01, 0.2, 0.001, 0.001, 3.0, 0.0, -0.05),
+    FourNodeParams(0.8, 0.2, 3.0, 0.2, 0.01, 0.004, 0.004, 5.0, 0.1, -0.2),
+    FourNodeParams(0.9, 0.9, 0.1, 0.1, 0.1, 0.006, 0.006, 6.0, 0.2, -0.3),
+    FourNodeParams(0.1, 0.4, 8.0, 0.3, 0.3, 0.0005, 0.0005, 2.5, 0.02, -0.02),
 )
 """The five fixed starting points of the multi-start fit (plan amendment Y)."""
 

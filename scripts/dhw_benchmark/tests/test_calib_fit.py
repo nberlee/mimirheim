@@ -24,7 +24,7 @@ from dhw_benchmark.plant import PlantState, step_minute
 T0 = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
 M = timedelta(minutes=1)
 TRUE = FourNodeParams(
-    eps_1=0.5, eps_2=0.6, flow_kw_per_k=1.2, k_a=0.01, k_b=0.02, loss_kw_per_k=0.005, cop_ref=4.2, c1=0.08, c2=-0.12
+    eps_1=0.5, eps_2=0.6, flow_kw_per_k=1.2, k_a=0.01, k_b=0.02, loss_a_kw_per_k=0.0024, loss_b_kw_per_k=0.0026, cop_ref=4.2, c1=0.08, c2=-0.12
 )
 SETTINGS = FitSettings(room_temp_c=18.0, cold_temp_c=12.0, aux_kw=0.05, coil_order="A", lower_node=0)
 
@@ -66,11 +66,12 @@ def _windows(params: FourNodeParams = TRUE, brines: tuple[float, ...] = (8.0, 11
 
 
 def test_parameters_map_to_the_two_tank_plant() -> None:
-    """90/90/100/100 L, exchange only within each tank, loss split by volume."""
+    """90/90/100/100 L, exchange only within each tank, each tank's loss split over its nodes by volume."""
     plant = TRUE.plant(SETTINGS)
     assert plant.volumes_l == pytest.approx([90.0, 90.0, 100.0, 100.0])
     assert [(p.lower, p.upper, p.k_kw_per_k) for p in plant.tank_pairs] == [(0, 1, 0.01), (2, 3, 0.02)]
     assert sum(plant.loss_kw_per_k) == pytest.approx(0.005)
+    assert plant.loss_kw_per_k == pytest.approx([0.0012, 0.0012, 0.0013, 0.0013])  # per tank, by volume (AS)
     split = TRUE.plant(FitSettings(18.0, 12.0, 0.05, "A", 0, split_a=1 / 3, split_b=2 / 3))
     assert split.volumes_l == pytest.approx([60.0, 120.0, 400.0 / 3, 200.0 / 3])
 
@@ -99,7 +100,7 @@ def test_the_fit_recovers_known_parameters() -> None:
     result = fit_four_node(_windows(), SETTINGS)
     assert result.rmse_k < 0.02
     assert not result.caps.strained
-    for name in ("loss_kw_per_k", "cop_ref", "c2"):
+    for name in ("loss_a_kw_per_k", "loss_b_kw_per_k", "cop_ref", "c2"):
         assert getattr(result.params, name) == pytest.approx(getattr(TRUE, name), rel=0.1, abs=0.01), name
 
 

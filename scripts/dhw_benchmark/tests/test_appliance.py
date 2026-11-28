@@ -15,7 +15,7 @@ from dhw_benchmark.plant import PlantState
 
 T0 = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
 M = timedelta(minutes=1)
-PARAMS = FourNodeParams(0.5, 0.6, 1.2, 0.01, 0.02, 0.005, 4.2, 0.08, -0.12)
+PARAMS = FourNodeParams(0.5, 0.6, 1.2, 0.01, 0.02, 0.0024, 0.0026, 4.2, 0.08, -0.12)
 MODEL = CalibratedModel(params=PARAMS, settings=FitSettings(18.0, 12.0, 0.05, "A", 0), domain=None)
 POWER = PowerModel("first", (1.4, 0.02, 0.03), {"t_first": (10.0, 70.0), "source": (0.0, 20.0)}, (0.5, 2.5))
 BAND = StepCommand(band_low_c=40.0, band_high_c=46.0, source="compressor", fallback=False)

@@ -26,7 +26,7 @@ from dhw_benchmark.plant import step_minute
 MONDAY = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
 M = timedelta(minutes=1)
 TRUE = FourNodeParams(
-    eps_1=0.5, eps_2=0.6, flow_kw_per_k=1.2, k_a=0.01, k_b=0.02, loss_kw_per_k=0.005, cop_ref=4.2, c1=0.08, c2=-0.12
+    eps_1=0.5, eps_2=0.6, flow_kw_per_k=1.2, k_a=0.01, k_b=0.02, loss_a_kw_per_k=0.0024, loss_b_kw_per_k=0.0026, cop_ref=4.2, c1=0.08, c2=-0.12
 )
 SETTINGS = FitSettings(room_temp_c=18.0, cold_temp_c=12.0, aux_kw=0.05, coil_order="A", lower_node=0)
 

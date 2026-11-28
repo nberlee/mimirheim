@@ -14,7 +14,7 @@ from dhw_benchmark.model import CalibratedModel
 
 MONDAY = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
 M = timedelta(minutes=1)
-PARAMS = FourNodeParams(0.5, 0.6, 1.2, 0.01, 0.02, 0.005, 4.2, 0.08, -0.12)
+PARAMS = FourNodeParams(0.5, 0.6, 1.2, 0.01, 0.02, 0.0024, 0.0026, 4.2, 0.08, -0.12)
 MODEL = CalibratedModel(params=PARAMS, settings=FitSettings(18.0, 12.0, 0.05, "A", 0), domain=None)
 
 
