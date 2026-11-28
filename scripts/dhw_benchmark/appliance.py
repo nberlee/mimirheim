@@ -17,10 +17,10 @@ precedence (plan R1, R2, S1; spec §4, §5, §12.4):
      power while A_high is below the high target; the compressor is off,
      except that a running compressor first completes a configured minimum
      run (spec §5: the appliance enforces cycling obligations);
-   - a compressor step: the thermostat starts when the tank A mean falls
-     below the low target and the minimum off time has passed, and stops
-     when the calibrated stop rule reaches the high target (not before a
-     configured minimum run). A running minute draws compressor power
+   - a compressor step: the thermostat starts when the mean of the top and
+     lower probe nodes falls below the low target and the minimum off time
+     has passed, and stops when the stop rule (the same probe mean, spec
+     §24) reaches the high target (not before a configured minimum run). A running minute draws compressor power
      from the power model and delivers coil heat through
      ``calib_heat.solve_coils`` with the COP cap and domain clamping.
 
@@ -48,7 +48,7 @@ from dhw_benchmark.calib_heat import (
     heat_input_detail,
     solve_coils,
 )
-from dhw_benchmark.calib_runs import StopRule, stop_quantity, tank_a_mean
+from dhw_benchmark.calib_runs import StopRule, probe_mean, stop_quantity
 from dhw_benchmark.compressor import PowerModel
 from dhw_benchmark.inputs import TankRow
 from dhw_benchmark.model import CalibratedModel
@@ -339,7 +339,7 @@ class Appliance:
             if done and long_enough:
                 return replace(state, running=False, run_minutes=0, off_minutes=0)
             return state
-        cold = tank_a_mean(temps, self._model.settings) < command.band_low_c
+        cold = probe_mean(temps, self._model.settings) < command.band_low_c
         if cold and state.off_minutes >= self._min_off:
             totals.starts += 1
             totals.start_minutes.append(self._index)

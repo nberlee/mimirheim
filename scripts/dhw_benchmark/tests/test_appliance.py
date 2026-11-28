@@ -183,12 +183,12 @@ def test_a_disabled_step_starts_nothing_and_stops_a_run_unless_a_minimum_is_owed
     off = StepCommand(40.0, 46.0, "compressor", False, enabled=False)
     _, cold = _appliance().run_quarter(_state([20.0, 25.0, 30.0, 35.0]), off, _quarter())
     assert cold.starts == 0 and cold.compressor_kwh == 0.0
-    running, _ = _appliance().run_quarter(_state([30.0, 34.0, 44.0, 50.0]), BAND, _quarter()[:3])
+    running, _ = _appliance().run_quarter(_state([30.0, 34.0, 44.0, 48.0]), BAND, _quarter()[:3])
     assert running.running
     stopped, totals = _appliance().run_quarter(running, off, _quarter(3))
     assert not stopped.running and totals.run_minutes == 0
     owed_app = _appliance(min_run=10)
-    running, _ = owed_app.run_quarter(_state([30.0, 34.0, 44.0, 50.0]), BAND, _quarter()[:3])
+    running, _ = owed_app.run_quarter(_state([30.0, 34.0, 44.0, 48.0]), BAND, _quarter()[:3])
     _, totals = owed_app.run_quarter(running, off, _quarter(3))
     assert totals.run_minutes == 7  # 3 + 7 = the owed 10 minutes
     element_off = StepCommand(40.0, 60.0, "element", False, enabled=False)
@@ -203,3 +203,28 @@ def test_start_events_record_their_minute() -> None:
     element = StepCommand(40.0, 60.0, "element", False)
     _, totals = _appliance().run_quarter(_state([30.0, 40.0, 44.0, 50.0]), element, _quarter())
     assert totals.element_start_minutes == [0]
+
+
+def test_the_start_uses_the_probe_mean_not_the_tank_a_mean() -> None:
+    """Spec §24: [30, 34, 44, 52] has probe mean 41 (no start below 40) but tank A mean 32."""
+    _, totals = _appliance().run_quarter(_state([30.0, 34.0, 44.0, 52.0]), BAND, _quarter()[:1])
+    assert totals.starts == 0
+    alt_settings = FitSettings(18.0, 12.0, 0.05, "A", 1)  # lower probe in A_high
+    alt = Appliance(CalibratedModel(params=PARAMS, settings=alt_settings, domain=None), POWER, 6.2, 5, None,
+                    "probe_mean", 40.0)
+    _, totals = alt.run_quarter(_state([20.0, 30.0, 44.0, 52.0]), BAND, _quarter()[:1])  # (30 + 52) / 2 = 41
+    assert totals.starts == 0
+    _, totals = alt.run_quarter(_state([20.0, 26.0, 44.0, 52.0]), BAND, _quarter()[:1])  # (26 + 52) / 2 = 39
+    assert totals.starts == 1
+
+
+def test_the_probe_mean_stop_rule_ends_a_run_at_the_high_target() -> None:
+    """Spec §24: a running compressor at [42, 44, 46, 50] stops at high 46 (probe mean 46, tank A mean 43)."""
+    app = Appliance(MODEL, POWER, 6.2, 5, None, "probe_mean", 40.0)
+    running = ApplianceState(plant=PlantState(temps_c=[42.0, 44.0, 46.0, 50.0]), running=True, run_minutes=10,
+                             off_minutes=0)
+    state, totals = app.run_quarter(running, BAND, _quarter()[:1])
+    assert not state.running and totals.run_minutes == 0
+    old = Appliance(MODEL, POWER, 6.2, 5, None, "tank_a_mean", 40.0)
+    state, totals = old.run_quarter(running, BAND, _quarter()[:1])
+    assert state.running

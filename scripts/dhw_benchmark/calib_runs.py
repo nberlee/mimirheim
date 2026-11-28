@@ -58,11 +58,11 @@ from statistics import median
 from typing import Literal
 
 from dhw_benchmark.calib_fit import FitSettings, FourNodeParams, initial_state
-from dhw_benchmark.calib_heat import A_HIGH, A_LOW, compressor_electric_kw, heat_input, heat_input_valid
+from dhw_benchmark.calib_heat import A_HIGH, A_LOW, B_HIGH, compressor_electric_kw, heat_input, heat_input_valid
 from dhw_benchmark.inputs import TankRow
 from dhw_benchmark.plant import HeatInput, step_minute
 
-StopRule = Literal["tank_a_mean", "a_high", "a_low"]
+StopRule = Literal["tank_a_mean", "a_high", "a_low", "probe_mean"]
 StopKind = Literal["switched", "unknown target", "commanded", "natural"]
 STOP_RULES: tuple[StopRule, ...] = ("tank_a_mean", "a_high", "a_low")
 Week = tuple[int, int]
@@ -221,6 +221,19 @@ def draw_free(runs: Sequence[Run], heating_windows: Sequence[Sequence[TankRow]])
     return [run for run in runs if run.complete and any(all(r.ts in span for r in run.rows) for span in spans)]
 
 
+def probe_mean(temps_c: Sequence[float], settings: FitSettings) -> float:
+    """Mean of the top-probe node (B_high) and the lower-probe node (spec §24).
+
+    Args:
+        temps_c: Node temperatures.
+        settings: The lower-probe placement.
+
+    Returns:
+        The mean in C.
+    """
+    return 0.5 * (temps_c[B_HIGH] + temps_c[settings.lower_node])
+
+
 def tank_a_mean(temps_c: Sequence[float], settings: FitSettings) -> float:
     """Capacity-weighted mean temperature of tank A.
 
@@ -243,8 +256,11 @@ def stop_quantity(rule: StopRule, temps_c: Sequence[float], settings: FitSetting
         settings: The node split.
 
     Returns:
-        The tank A mean, A_high or A_low.
+        The tank A mean, A_high, A_low, or the mean of the two probe nodes
+        (``probe_mean``, the appliance's own quantity per spec §24).
     """
+    if rule == "probe_mean":
+        return probe_mean(temps_c, settings)
     if rule == "tank_a_mean":
         return tank_a_mean(temps_c, settings)
     return temps_c[A_HIGH] if rule == "a_high" else temps_c[A_LOW]
