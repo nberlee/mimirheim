@@ -28,7 +28,7 @@ from dhw_benchmark.harness import TariffScenario
 from dhw_benchmark.loop import QUARTER, ArmResult
 from dhw_benchmark.scoring import net_metering_cost
 
-_TOTAL_FIELDS = [f.name for f in fields(QuarterTotals)]
+_TOTAL_FIELDS = [f.name for f in fields(QuarterTotals) if f.type in ("float", "int", float, int)]
 _FILL_FLAGS = {"bridged", "price_held", "draw_forecast_fill", "replay_filled", "minute_missing"}
 """Flags of a quarter filled under spec §14.3; a quarter counts once however many apply."""
 
@@ -106,7 +106,7 @@ def _coverage(result: ArmResult, scored_start: datetime, scored_end: datetime) -
 def write_outputs(
     directory: Path, result: ArmResult, tariff_scenario: TariffScenario, scored_start: datetime, scored_end: datetime
 ) -> dict[str, Any]:
-    """Write ``quarters.csv``, ``solves.json`` and ``summary.json`` for one arm.
+    """Write ``quarters.csv``, ``starts.csv``, ``solves.json`` and ``summary.json`` for one arm.
 
     Args:
         directory: Output directory (created).
@@ -136,6 +136,10 @@ def write_outputs(
                              s.import_price, s.export_price, s.cost_eur, q.soc_kwh, q.charge_kw, q.discharge_kw,
                              q.base_kw, q.ev_kw, q.pv_kw, q.t_top_c, ";".join(q.flags),
                              *(getattr(q.totals, name) for name in _TOTAL_FIELDS)])
+    with (directory / "starts.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["ts", "source", "scored"])
+        writer.writerows([(ts.isoformat(), source, int(scored)) for ts, source, scored in result.starts])
     (directory / "solves.json").write_text(json.dumps(result.solves, indent=1, allow_nan=False, default=str) + "\n")
     summary = summarize(result, tariff_scenario, scored_start, scored_end)
     (directory / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")

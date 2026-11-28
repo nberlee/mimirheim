@@ -36,7 +36,7 @@ commands, settle costs or run the battery.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from dhw_benchmark.calib_heat import (
@@ -68,12 +68,16 @@ class StepCommand:
         band_high_c: High target (stop at it).
         source: ``compressor`` (thermostat) or ``element`` (electric-only).
         fallback: The step is the fallback band, not a planned step.
+        enabled: Hot water heating is allowed; when False neither source
+            starts and a running compressor stops unless a configured
+            minimum run is owed (ticket 05, T4).
     """
 
     band_low_c: float
     band_high_c: float
     source: Source
     fallback: bool
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -86,12 +90,14 @@ class ApplianceState:
         run_minutes: Minutes in the current run.
         off_minutes: Minutes since the compressor last ran (hot water,
             space heating or legionella).
+        element_on: The element heated in the previous minute.
     """
 
     plant: PlantState
     running: bool
     run_minutes: int
     off_minutes: int
+    element_on: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,6 +146,8 @@ class QuarterTotals:
         power_clamp_minutes: Minutes with the power model clamped.
         legionella_no_heat_minutes: Legionella minutes with invalid heat input.
         replay_missing_minutes: Replayed minutes without a resolved power.
+        start_minutes: Minute index in the quarter of each compressor start.
+        element_start_minutes: Minute index of each element start.
     """
 
     hp_kwh: float = 0.0
@@ -162,6 +170,8 @@ class QuarterTotals:
     power_clamp_minutes: int = 0
     legionella_no_heat_minutes: int = 0
     replay_missing_minutes: int = 0
+    start_minutes: list[int] = field(default_factory=list)
+    element_start_minutes: list[int] = field(default_factory=list)
 
 
 class Appliance:
@@ -205,6 +215,7 @@ class Appliance:
         if comfort_c != COMFORT_TEMP_C:
             raise ValueError(f"comfort_c must be {COMFORT_TEMP_C} C (spec §13.2), got {comfort_c}")
         self._first, self._second = (A_LOW, B_LOW) if model.settings.coil_order == "A" else (B_LOW, A_LOW)
+        self._index = 0  # minute index within the current quarter, for start events
 
     def run_quarter(
         self, state: ApplianceState, command: StepCommand, minutes: Sequence[MinuteInput]
@@ -220,7 +231,8 @@ class Appliance:
             The appliance at the quarter's end and the quarter's totals.
         """
         totals = QuarterTotals()
-        for minute in minutes:
+        for index, minute in enumerate(minutes):
+            self._index = index
             state = self._minute(state, command, minute, totals)
         return state, totals
 
@@ -233,9 +245,11 @@ class Appliance:
         return replace(state, running=False, run_minutes=0, off_minutes=0)
 
     def _element_heat(self, state: ApplianceState, command: StepCommand, totals: QuarterTotals) -> float:
-        """Element power this minute (electric-only step, A_high below the high target)."""
-        if command.source != "element" or state.plant.temps_c[A_HIGH] >= command.band_high_c:
+        """Element power this minute (enabled electric-only step, A_high below the high target)."""
+        if not command.enabled or command.source != "element" or state.plant.temps_c[A_HIGH] >= command.band_high_c:
             return 0.0
+        if not state.element_on:
+            totals.element_start_minutes.append(self._index)
         totals.element_kwh += self._element_kw * _H
         totals.heat_kwh += self._element_kw * _H
         return self._element_kw
@@ -254,6 +268,7 @@ class Appliance:
         mode = row.mode if row is not None else None
         temps = state.plant.temps_c
         heat = HeatInput(direct_kw=[0.0] * 4)
+        element = 0.0
 
         if row is not None and mode == "legionella":
             state = self._interrupt(state, totals)
@@ -282,7 +297,9 @@ class Appliance:
             totals.aux_kwh += aux * _H
             electric = aux
             owed = state.running and self._min_run is not None and state.run_minutes < self._min_run
-            if command.source == "element" and not owed:
+            if not command.enabled and not owed:
+                state = replace(state, running=False, run_minutes=0, off_minutes=state.off_minutes + 1)
+            elif command.source == "element" and not owed:
                 if state.running:
                     state = replace(state, running=False, run_minutes=0, off_minutes=0)
                 element = self._element_heat(state, command, totals)
@@ -304,6 +321,7 @@ class Appliance:
                     state = replace(state, off_minutes=state.off_minutes + 1)
             totals.hp_kwh += electric * _H
 
+        state = replace(state, element_on=element > 0.0)
         plant, draw = step_minute(self._plant, state.plant, heat, minute.draw_kwh)
         totals.requested_kwh += draw.requested_kwh
         totals.delivered_kwh += draw.delivered_kwh
@@ -324,6 +342,7 @@ class Appliance:
         cold = tank_a_mean(temps, self._model.settings) < command.band_low_c
         if cold and state.off_minutes >= self._min_off:
             totals.starts += 1
+            totals.start_minutes.append(self._index)
             totals.backstop_starts += command.fallback
             return replace(state, running=True, run_minutes=0, off_minutes=0)
         return state

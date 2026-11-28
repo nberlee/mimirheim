@@ -71,6 +71,8 @@ class ScheduleStep:
             rule's own band). False for a planned arm's non-heating step that
             returns the fallback band: a thermostat start under it is a
             backstop start (spec §13.2).
+        enabled: Hot water heating allowed (False: neither source starts;
+            ticket 05, T4).
     """
 
     ts: datetime
@@ -81,6 +83,7 @@ class ScheduleStep:
     planned_temp_c: float | None = None
     planned_heat_kwh: float | None = None
     commanded: bool = True
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -121,6 +124,10 @@ class StepContext:
         published: Every published quarter of the current local day and,
             from 13:00 local, the next one: ``(ts, import, export)``, for
             rules that rank a whole day (B1, spec §15.1).
+        day_pv_kw: PV forecast for every quarter of the current local day,
+            past quarters included (arm N, ticket 05 T6).
+        t_lower_c: The simulated lower probe, only for a controller that
+            declares ``observes_lower_probe`` (arm N, spec §23); else None.
     """
 
     solve_time: datetime
@@ -138,6 +145,8 @@ class StepContext:
     source_c: float
     tank_history_kw: Mapping[datetime, float]
     published: list[tuple[datetime, float, float]] = field(default_factory=list)
+    day_pv_kw: dict[datetime, float] = field(default_factory=dict)
+    t_lower_c: float | None = None
 
 
 @dataclass(frozen=True)
@@ -277,12 +286,14 @@ class ArmResult:
         terminal: Terminal valuation per segment.
         solves: Solve statistics in order.
         forecaster_fallbacks: Sparse-bin fallbacks per forecaster (plan R6).
+        starts: Every compressor and element start: minute, source, scored.
     """
 
     quarters: list[QuarterRecord] = field(default_factory=list)
     terminal: list[TerminalValue] = field(default_factory=list)
     solves: list[dict[str, Any]] = field(default_factory=list)
     forecaster_fallbacks: dict[str, dict[str, int]] = field(default_factory=dict)
+    starts: list[tuple[datetime, str, bool]] = field(default_factory=list)
 
 
 def _week_key(ts: datetime) -> str:
@@ -543,6 +554,9 @@ def run_arm(controller: Controller, inputs: SimInputs, settings: LoopSettings) -
         return row
 
     for index, segment in enumerate(segments(inputs, aux)):
+        reset = getattr(controller, "reset", None)
+        if callable(reset):
+            reset()
         first = inputs.tank[segment[0]]
         state = ApplianceState(plant=initial_state(first, settings.model.settings), running=False, run_minutes=0,
                                off_minutes=10**6)
@@ -560,7 +574,7 @@ def run_arm(controller: Controller, inputs: SimInputs, settings: LoopSettings) -
                 step, provenance = ScheduleStep(ts, low, high), "warmup"
             else:
                 ctx = _context(controller, inputs, prices, resolved, ts, state, soc, source_now,
-                               {t: v for t, v in tank_history.items() if t < ts})
+                               {t: v for t, v in tank_history.items() if t < ts}, settings.model.settings.lower_node)
                 started = _time.perf_counter()
                 schedule = controller.decide(ctx)
                 solve_seconds = _time.perf_counter() - started
@@ -575,7 +589,8 @@ def run_arm(controller: Controller, inputs: SimInputs, settings: LoopSettings) -
                 else:
                     step, provenance = step_now, ("fresh" if fresh else "last_good")
             command = StepCommand(step.band_low_c, step.band_high_c, step.source,
-                                  fallback=provenance in ("fallback", "warmup") or not step.commanded)
+                                  fallback=provenance in ("fallback", "warmup") or not step.commanded,
+                                  enabled=step.enabled)
             draw, filled = resolved.draw(ts)
             if filled:
                 flags.append("draw_forecast_fill")
@@ -591,6 +606,9 @@ def run_arm(controller: Controller, inputs: SimInputs, settings: LoopSettings) -
                 minutes.append(MinuteInput(row=row, source_c=_source_c(inputs, mts, last_source), draw_kwh=draw / 15.0,
                                            replay_kw=replay))
             state, totals = settings.appliance.run_quarter(state, command, minutes)
+            scored_now = (not warmup) and inputs.scored_start <= ts < inputs.scored_end
+            result.starts.extend((ts + m * MINUTE, "compressor", scored_now) for m in totals.start_minutes)
+            result.starts.extend((ts + m * MINUTE, "element", scored_now) for m in totals.element_start_minutes)
             base, ev, pv, bridged = resolved.household(ts)
             if bridged:
                 flags.append("bridged")
@@ -638,6 +656,7 @@ def _context(
     soc: float,
     source_c: float,
     tank_history: Mapping[datetime, float],
+    lower_node: int,
 ) -> StepContext:
     """The context of a solve at ``ts``."""
     end = price_horizon_end(ts)
@@ -660,6 +679,14 @@ def _context(
         source_c=source_c,
         tank_history_kw=tank_history,
         published=published,
+        day_pv_kw={
+            q: inputs.pv_forecast.get(q, 0.0)
+            for q in inputs.quarters
+            if local_midnight <= q < local_midnight + timedelta(hours=25) and _today_midnight(q) == local_midnight
+        },
+        t_lower_c=(
+            state.plant.temps_c[lower_node] if getattr(controller, "observes_lower_probe", False) else None
+        ),
     )
     if not getattr(controller, "perfect_information", False):
         return StepContext(**common)

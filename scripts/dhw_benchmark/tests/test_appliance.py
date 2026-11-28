@@ -176,3 +176,30 @@ def test_an_unsupported_comfort_temperature_is_rejected() -> None:
     """The draw accounting uses the plant's 40 C; another value is refused, not ignored."""
     with pytest.raises(ValueError):
         Appliance(MODEL, POWER, 6.2, 5, None, "tank_a_mean", 45.0)
+
+
+def test_a_disabled_step_starts_nothing_and_stops_a_run_unless_a_minimum_is_owed() -> None:
+    """T4: neither source starts; a running compressor stops, or completes an owed minimum run."""
+    off = StepCommand(40.0, 46.0, "compressor", False, enabled=False)
+    _, cold = _appliance().run_quarter(_state([20.0, 25.0, 30.0, 35.0]), off, _quarter())
+    assert cold.starts == 0 and cold.compressor_kwh == 0.0
+    running, _ = _appliance().run_quarter(_state([30.0, 34.0, 44.0, 50.0]), BAND, _quarter()[:3])
+    assert running.running
+    stopped, totals = _appliance().run_quarter(running, off, _quarter(3))
+    assert not stopped.running and totals.run_minutes == 0
+    owed_app = _appliance(min_run=10)
+    running, _ = owed_app.run_quarter(_state([30.0, 34.0, 44.0, 50.0]), BAND, _quarter()[:3])
+    _, totals = owed_app.run_quarter(running, off, _quarter(3))
+    assert totals.run_minutes == 7  # 3 + 7 = the owed 10 minutes
+    element_off = StepCommand(40.0, 60.0, "element", False, enabled=False)
+    _, totals = _appliance().run_quarter(_state([30.0, 40.0, 44.0, 50.0]), element_off, _quarter())
+    assert totals.element_kwh == 0.0
+
+
+def test_start_events_record_their_minute() -> None:
+    """T10: compressor and element starts carry the minute index within the quarter."""
+    _, totals = _appliance().run_quarter(_state([30.0, 34.0, 44.0, 50.0], off=2), BAND, _quarter())
+    assert totals.start_minutes == [3]
+    element = StepCommand(40.0, 60.0, "element", False)
+    _, totals = _appliance().run_quarter(_state([30.0, 40.0, 44.0, 50.0]), element, _quarter())
+    assert totals.element_start_minutes == [0]

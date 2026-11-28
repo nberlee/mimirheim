@@ -351,3 +351,36 @@ def test_an_outage_straddling_the_end_of_scoring_counts_as_one_gap() -> None:
         ts = short.scored_end + k * Q
         short.actuals[ts] = short.actuals[ts].model_copy(update={"base_load_kw": None})
     assert segments(short, 0.05)[-1][-1] == short.scored_end - Q
+
+
+def test_rule_arm_context_fields_and_reset() -> None:
+    """T5, T6, T8: the lower probe only for an observing controller, the whole local day's PV,
+    and reset() at each segment start."""
+
+    class Observer(FixedBand):
+        observes_lower_probe = True
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.resets = 0
+
+        def reset(self) -> None:
+            self.resets += 1
+
+    plain, observer = FixedBand(), Observer()
+    run_arm(plain, _inputs(), _settings())
+    run_arm(observer, _inputs(days=3.0, gap=(150, 160)), _settings())
+    assert plain.calls[0].t_lower_c is None and observer.calls[0].t_lower_c is not None
+    assert observer.resets == 2
+    ctx = next(c for c in observer.calls if c.solve_time.hour >= 12)
+    assert min(ctx.day_pv_kw) < ctx.solve_time and len(ctx.day_pv_kw) in (92, 96, 100)
+
+
+def test_starts_are_logged_with_their_minute() -> None:
+    """T10: every start appears in the result with its minute and scored flag."""
+    inputs = _inputs()
+    for ts, row in inputs.tank.items():
+        inputs.tank[ts] = row.model_copy(update={"t_lower_c": 25.0, "t_top_c": 38.0})
+    result = run_arm(FixedBand(), inputs, _settings())
+    assert result.starts and all(kind in ("compressor", "element") for _, kind, _ in result.starts)
+    assert sum(r.totals.starts for r in result.quarters) == sum(1 for _, k, _ in result.starts if k == "compressor")
