@@ -177,3 +177,31 @@ def test_heat_and_loss_modes_combine_independently() -> None:
     })
     with pytest.raises(ValidationError, match="use_draw_forecast"):
         _config(draw=True, standby_loss_kw_per_k=None, ambient_temp_c=None, cooling_rate_k_per_hour=1.0)
+
+
+def test_standby_bounds_use_the_effective_heating_ceiling() -> None:
+    """Sources rated above the setpoint bound the tank at the setpoint (effective ceiling), not their rating."""
+    _, device = _build(_config(element=True), [0.0] * 4)  # compressor 55, element 67, setpoint 55
+    assert device._upper_c == 55.0
+    _, hot = _build(_config(element=True), [0.0] * 4, t0=58.0)
+    assert hot._upper_c == 58.0
+    cfg = _config(compressor=False, element=True, draw=False, ambient_temp_c=30.0, standby_loss_kw_per_k=0.05)
+    _, element_only = _build(cfg, None)
+    a, h = 0.05 * _DT / _CAP, 6.2 * _DT / _CAP
+    assert element_only._upper_c == pytest.approx(55.0 + a * h)
+
+
+def test_heating_into_a_room_at_the_ceiling_stays_feasible() -> None:
+    """Plan revision 2: room at the ceiling C, start C - h, one full element step ends at C + a h, then coasts."""
+    loss = 0.05
+    a, h = loss * _DT / _CAP, 6.2 * _DT / _CAP
+    cfg = _config(compressor=False, element=True, draw=False, ambient_temp_c=55.0, standby_loss_kw_per_k=loss)
+    ctx, device = _build(cfg, None, t0=55.0 - h)
+    ctx.solver.add_constraint(device._elem_kw[0] == 6.2)
+    for t in (1, 2, 3):
+        ctx.solver.add_constraint(device._elem_kw[t] == 0.0)
+    ctx.solver.set_objective_minimize(device.floor_shortfall_kh(ctx))
+    assert ctx.solver.solve() in ("optimal", "feasible")
+    first = 55.0 + a * h
+    assert ctx.solver.var_value(device._T_tank[0]) == pytest.approx(first, abs=1e-6)
+    assert ctx.solver.var_value(device._T_tank[1]) == pytest.approx(first - a * (first - 55.0), abs=1e-6)

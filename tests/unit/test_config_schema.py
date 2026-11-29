@@ -3081,6 +3081,26 @@ class TestThermalBoilerHeatSources:
         legacy = ThermalBoilerConfig.model_validate(_thermal_boiler_data())
         assert legacy.tank_max_temp_c() == legacy.setpoint_c
 
+    def test_tank_heating_ceiling_is_the_highest_effective_source_ceiling(self) -> None:
+        """Each source heats up to min(its max_temp_c, setpoint_c); the tank bound is the largest of those."""
+        from mimirheim.config.schema import ThermalBoilerConfig
+
+        both = ThermalBoilerConfig.model_validate(_sources_data())  # compressor 55, element 67, setpoint 55
+        assert both.tank_heating_ceiling_c() == 55.0
+        hot = ThermalBoilerConfig.model_validate(_sources_data(setpoint_c=60.0))
+        assert hot.tank_heating_ceiling_c() == 60.0  # the element reaches the setpoint
+        low_element = _sources_data(setpoint_c=60.0)
+        low_element["element"]["max_temp_c"] = 50.0
+        assert ThermalBoilerConfig.model_validate(low_element).tank_heating_ceiling_c() == 55.0  # the compressor
+        element_only = _sources_data()
+        del element_only["compressor"]
+        assert ThermalBoilerConfig.model_validate(element_only).tank_heating_ceiling_c() == 55.0
+        compressor_only = _sources_data(setpoint_c=60.0)
+        del compressor_only["element"]
+        assert ThermalBoilerConfig.model_validate(compressor_only).tank_heating_ceiling_c() == 55.0
+        with pytest.raises(ValueError, match="heat source"):
+            ThermalBoilerConfig.model_validate(_thermal_boiler_data()).tank_heating_ceiling_c()
+
     def test_element_only_is_legal(self) -> None:
         from mimirheim.config.schema import ThermalBoilerConfig
 

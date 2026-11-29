@@ -97,6 +97,9 @@ class ThermalBoilerDevice:
         # Standby loss mode only: _shortfall[t] = kelvin below min_temp_c at
         # the end of step t (soft floor). Empty for legacy tanks.
         self._shortfall: dict[int, Any] = {}
+        # Upper bound on T_tank in °C used by the heat-source constraints
+        # (heat-source mode; set in add_constraints).
+        self._upper_c: float | None = None
 
         self._dt: float = 0.25  # set from ctx in add_variables
 
@@ -451,17 +454,20 @@ class ThermalBoilerDevice:
         # k_per_kw: temperature gain in K over one step per kW of heat.
         k_per_kw = ctx.dt / thermal_cap_kwh_per_k
         # lower, upper: bounds on every T_tank[t] in °C used by the exact
-        # compressor product and the ceilings. Heating only happens below a
-        # ceiling <= tank_max_temp_c(), so the tank never exceeds
-        # max(tank_max_temp_c(), start) unless the room warms it. See
-        # IMPLEMENTATION_DETAILS.md §8, subsection "Heat sources with standby loss".
+        # compressor product and the ceilings. A heated step ends at or below
+        # its source's effective ceiling, so the tank never exceeds
+        # max(tank_heating_ceiling_c(), start) unless the room warms it; the
+        # tight bound keeps the product and the peak big-M strong. See
+        # IMPLEMENTATION_DETAILS.md §8, subsections "Thermal boiler heat
+        # sources" and "Heat sources with standby loss".
+        ceiling = cfg.tank_heating_ceiling_c()
         if standby and comp is None:
             assert loss_kw_per_k is not None and cfg.ambient_temp_c is not None
             # Element only: no lower bound is needed, and a room above the
             # tank warms it towards the room; a * (one step of element heat)
             # covers the heated step that ends there.
             lower = -1e30
-            upper = max(cfg.tank_max_temp_c(), t0, cfg.ambient_temp_c) + (
+            upper = max(ceiling, t0, cfg.ambient_temp_c) + (
                 loss_kw_per_k * k_per_kw * elem.power_kw * k_per_kw if elem is not None else 0.0
             )
         elif standby:
@@ -469,10 +475,11 @@ class ThermalBoilerDevice:
             # the start is clamped to it and validation keeps the room at or
             # below it, so passive warming never lifts the tank.
             lower = cfg.tank_min_temp_bound_c()
-            upper = max(cfg.tank_max_temp_c(), t0)
+            upper = max(ceiling, t0)
         else:
             lower = cfg.min_temp_c
-            upper = max(cfg.tank_max_temp_c(), t0)
+            upper = max(ceiling, t0)
+        self._upper_c = upper
 
         for t in ctx.T:
             prior: Any = t0 if t == 0 else self._T_tank[t - 1]

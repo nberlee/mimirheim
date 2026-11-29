@@ -2842,6 +2842,23 @@ class ThermalBoilerConfig(BaseModel):
             ceilings.append(self.element.max_temp_c)
         return max(ceilings)
 
+    def tank_heating_ceiling_c(self) -> float:
+        """Highest temperature heating can reach: the largest effective source ceiling.
+
+        Each source heats only while the step peak stays at or below
+        ``min(source.max_temp_c, setpoint_c)``, so no tank trajectory
+        exceeds the largest of these, or the start temperature if that is
+        higher. Unlike ``tank_max_temp_c()`` (which keeps every rating for
+        validation), this is the tight bound the model uses.
+
+        Raises:
+            ValueError: In legacy heat mode (no compressor or element).
+        """
+        ceilings = [min(s.max_temp_c, self.setpoint_c) for s in (self.compressor, self.element) if s is not None]
+        if not ceilings:
+            raise ValueError("tank_heating_ceiling_c() needs a heat source (compressor or element)")
+        return max(ceilings)
+
     def tank_min_temp_bound_c(self) -> float:
         """Lowest temperature the tank variable may take (the floor minus 5 K of slack)."""
         return self.min_temp_c - 5.0
