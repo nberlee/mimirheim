@@ -94,6 +94,9 @@ class ThermalBoilerDevice:
         self._elec_kw: dict[int, Any] = {}
         # Compressor electric power expression per step (heat-source mode).
         self._comp_kw: dict[int, Any] = {}
+        # Upper bound on T_tank in °C used by the heat-source constraints
+        # (heat-source mode; set in add_constraints).
+        self._upper_c: float | None = None
 
         self._dt: float = 0.25  # set from ctx in add_variables
 
@@ -323,11 +326,15 @@ class ThermalBoilerDevice:
         thermal_cap_kwh_per_k = cfg.volume_liters * _WATER_THERMAL_CAP_KWH_PER_LITRE_K
         cool_per_step = cfg.cooling_rate_k_per_hour * ctx.dt
         t0 = inputs.current_temp_c
-        # lower, upper: bounds on every T_tank[t] in °C. Heating only happens
-        # below a ceiling <= tank_max_temp_c(), so the tank never exceeds
-        # max(tank_max_temp_c(), start).
+        # lower, upper: bounds on every T_tank[t] in °C. A heated step ends
+        # at or below its source's effective ceiling and the cooling is not
+        # negative, so the tank never exceeds max(tank_heating_ceiling_c(),
+        # start). The tight upper bound keeps the compressor's exact product
+        # and the peak big-M strong. See IMPLEMENTATION_DETAILS.md §8,
+        # subsection "Thermal boiler heat sources".
         lower = cfg.min_temp_c
-        upper = max(cfg.tank_max_temp_c(), t0)
+        upper = max(cfg.tank_heating_ceiling_c(), t0)
+        self._upper_c = upper
         # k_per_kw: temperature gain in K over one step per kW of heat.
         k_per_kw = ctx.dt / thermal_cap_kwh_per_k
 
