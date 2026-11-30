@@ -14,6 +14,7 @@ code.
 This module does not import from any other ``mimirheim`` module.
 """
 
+import os
 from typing import Any, Protocol, runtime_checkable
 
 import mip
@@ -170,6 +171,28 @@ class SolverBackend(Protocol):
         ...
 
 
+def _cbc_threads(threads: int) -> int:
+    """Map the configured thread count to the value handed to python-mip.
+
+    python-mip passes any count of 1 or more to CBC, and CBC then runs its
+    threaded branch-and-bound even with one worker thread; that path can stall
+    on joining the worker. 0 leaves CBC's parameter unset, which selects its
+    serial search. A count below 2 is therefore sent as 0, and so is -1 when
+    fewer than two CPUs are usable by this process; otherwise -1 is passed on
+    and python-mip uses the system CPU count.
+
+    Args:
+        threads: ``SolverConfig.threads``: -1 for all cores, 0 or 1
+            for serial solving, 2 or more for that many threads.
+
+    Returns:
+        -1, 0, or a thread count of at least 2.
+    """
+    if threads == -1:
+        return -1 if (os.process_cpu_count() or 1) >= 2 else 0
+    return threads if threads >= 2 else 0
+
+
 class CBCSolverBackend:
     """CBC-backed implementation of ``SolverBackend`` via ``python-mip``.
 
@@ -206,7 +229,7 @@ class CBCSolverBackend:
         # each value.
         self._m.max_mip_gap = 5e-3
         self._m.emphasis = mip.SearchEmphasis.FEASIBILITY
-        self._m.threads = threads
+        self._m.threads = _cbc_threads(threads)
         # python-mip exposes no high-level property for the rounding
         # heuristic, so it is set through the low-level cbclib C binding.
         # INT_PARAM_ROUND_INT_VARS maps to CBC's roundingHeuristic flag; value

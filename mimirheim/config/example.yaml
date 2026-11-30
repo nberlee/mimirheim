@@ -544,8 +544,9 @@ solver:
   # Number of parallel threads CBC may use during branch-and-bound.
   # -1 means use all available CPU cores.
   # On a dedicated home server that is otherwise idle between solve cycles,
-  # -1 is the recommended setting. Set to 1 to force single-threaded solving
-  # (useful for debugging or on very constrained hardware).
+  # -1 is the recommended setting. Set to 0 or 1 to force single-threaded
+  # solving (useful for debugging or on very constrained hardware); both run
+  # CBC's serial search.
   threads: -1
 
   # Wall-clock budget for one solve cycle, in seconds.
