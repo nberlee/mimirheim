@@ -193,7 +193,8 @@ class SolverConfig(BaseModel):
         threads: Number of parallel threads CBC may use during branch-and-bound.
             -1 means use all available CPU cores. On a dedicated home server that
             is otherwise idle between solve cycles, -1 is the recommended setting.
-            Default -1.
+            0 or 1 solves serially, without CBC's threaded tree search; -1 on a
+            machine with one usable core does the same. Default -1.
         time_limit_seconds: Wall-clock budget for one solve cycle. When the
             limit is reached the solver returns the best incumbent found so
             far, which is acceptable for a rolling-horizon strategy: a slightly
@@ -222,7 +223,8 @@ class SolverConfig(BaseModel):
         ge=-1,
         description=(
             "CBC solver threads. -1 = use all available CPU cores. "
-            "1 = single-threaded."
+            "0 or 1 = single-threaded (serial search). "
+            "2 or more = that many threads."
         ),
     )
     time_limit_seconds: float = Field(

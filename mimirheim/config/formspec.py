@@ -992,7 +992,7 @@ SOLVER_CONFIG_FORM_SPEC = FormSpec(
         ),
         "threads": FieldSpec(
             label="Solver threads",
-            description="CBC solver threads. -1 = use all available CPU cores.",
+            description="CBC solver threads. -1 = use all available CPU cores. 0 or 1 = single-threaded.",
             tier=Tier.EXPERT,
         ),
         "time_limit_seconds": FieldSpec(

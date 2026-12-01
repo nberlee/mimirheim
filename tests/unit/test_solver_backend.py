@@ -1,6 +1,9 @@
 """Unit tests for mimirheim/core/solver_backend.py — SolverBackend Protocol and CBCSolverBackend."""
 
 
+import pytest
+
+import mimirheim.core.solver_backend as solver_backend
 from mimirheim.core.solver_backend import CBCSolverBackend, SolverBackend
 
 
@@ -143,3 +146,33 @@ def test_cbc_backend_all_cores_setting_does_not_raise() -> None:
     backend = CBCSolverBackend(threads=-1)
     assert isinstance(backend, CBCSolverBackend)
 
+
+
+@pytest.mark.parametrize("requested", [0, 1])
+def test_cbc_backend_single_thread_leaves_the_threaded_search_off(requested: int) -> None:
+    """threads 0 or 1 reach CBC as 0, its serial branch-and-bound.
+
+    python-mip passes any count >= 1 to CBC as a thread count, and CBC then
+    runs its threaded tree search even with one worker thread. That search
+    stalls on joining its worker, so one thread must not take that path.
+    """
+    backend = CBCSolverBackend(threads=requested)
+    assert backend._m.threads == 0
+
+
+def test_cbc_backend_keeps_an_explicit_multi_thread_count() -> None:
+    """A count of two or more reaches CBC unchanged."""
+    assert CBCSolverBackend(threads=4)._m.threads == 4
+
+
+@pytest.mark.parametrize(("cores", "expected"), [(8, -1), (2, -1), (1, 0), (None, 0)])
+def test_cbc_backend_all_cores_on_one_core_is_serial(
+    monkeypatch: pytest.MonkeyPatch, cores: int | None, expected: int
+) -> None:
+    """threads -1 stays -1 with two or more usable cores and is serial with fewer.
+
+    With fewer than two usable cores the serial search is selected
+    deliberately. An unknown core count is treated as one core.
+    """
+    monkeypatch.setattr(solver_backend.os, "process_cpu_count", lambda: cores)
+    assert CBCSolverBackend(threads=-1)._m.threads == expected
